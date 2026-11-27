@@ -59,7 +59,10 @@ export const parseFile = (file) => {
   // 段落は空行区切り、段落内の単独改行は <br> に変換
   // String#trim は全角スペースも削るため、半角スペースとタブだけを除去する
   const trimAscii = s => s.replace(/^[ \t\n]+|[ \t\n]+$/g, '')
-  doc.body = trimAscii(m[2])
+  // <!-- --> は制作メモ（明かす事実・疑問など）として扱い、出力から除去する
+  const bodyText = m[2].replace(/<!--[\s\S]*?-->/g, '')
+  if (bodyText.includes('<!--')) errors.push('閉じていない <!-- コメントがあります')
+  doc.body = trimAscii(bodyText)
     .split(/\n[ \t]*\n/)
     .map(p => trimAscii(p).split('\n').map(trimAscii).join('<br>'))
     .filter(Boolean)

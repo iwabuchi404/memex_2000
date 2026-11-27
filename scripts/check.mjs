@@ -1,5 +1,5 @@
 // 記事データの検証：スキーマ・リンク整合・並び順・孤立記事・未収録リンク一覧
-// 使い方: npm run check
+// 使い方: npm run check（収録済み一覧も出す場合: npm run check -- --list）
 import { pathToFileURL } from 'node:url'
 import { loadContent, LINK, KINDS } from './lib/content.mjs'
 
@@ -72,9 +72,26 @@ export const check = () => {
 
 // 直接実行されたときだけレポートを出す（build.mjs から import された場合は出さない）
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const showList = process.argv.includes('--list')
   const { errors, warnings, missingLinks, docs, reel } = check()
 
   console.log(`記事 ${Object.keys(docs).length} 件 / 紙面 ${reel.length} 件`)
+
+  if (showList) {
+    console.log('\n■ 収録済み記事・資料一覧')
+    const reelSet = new Set(reel)
+    for (const id of reel) {
+      const d = docs[id]
+      if (!d) continue
+      const summary = d.summary ? ` — ${d.summary}` : ''
+      console.log(`  ${id.padEnd(5)} [紙面/${d.kind}] (${d.date || d.year}) ${d.title}${summary}`)
+    }
+    for (const [id, d] of Object.entries(docs)) {
+      if (reelSet.has(id) || d.kind === 'missing') continue
+      const summary = d.summary ? ` — ${d.summary}` : ''
+      console.log(`  ${id.padEnd(5)} [${d.kind}] (${d.year} / ${d.src || '-'}) ${d.title}${summary}`)
+    }
+  }
 
   if (missingLinks.length) {
     console.log(`\n■ 未収録リンク ${missingLinks.length} 件（資料を書く候補）`)
