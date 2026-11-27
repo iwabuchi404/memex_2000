@@ -25,6 +25,8 @@ JS は ES Modules のため、`index.html` を直接開く（file://）と動き
 | `npm run dev` | build → ローカルサーバー起動 |
 | `npm run build` | `content/` から `js/data.js` を生成（検証エラーがあれば中止） |
 | `npm run check` | 記事データの検証と、未収録リンク（書く候補）の一覧表示（`-- --list` で収録済み一覧も表示） |
+| `npm run dist` | build → 公開用 `dist/` を生成（公開するのは `index.html` / `css` / `js` / `img` のみ） |
+| `npm run ogp` | `tools/ogp.html` をヘッドレス Chrome / Edge で撮影し `img/ogp.png`（1200×630）を生成。生成した画像はコミットする |
 
 ## 構成
 
@@ -43,7 +45,9 @@ content/            記事データ（1件1ファイル）
   reel.json         紙面の並び順
   {id}.md           記事・資料
 prompts/            記事生成用の世界設定・文体ルール・プロンプト
-scripts/            build / check / serve
+scripts/            build / check / serve / dist / ogp
+tools/ogp.html      OGP画像の撮影用ページ（公開しない）
+img/                公開用画像（ogp.png）
 docs/               作業計画
 ```
 
@@ -83,6 +87,17 @@ memo: 前の利用者のメモ
 - 未収録の資料へのリンクは `[[語句|nx]]`、意図的な非公開は `[[語句|x5]]`
 - 記事の制作手順は [prompts/README.md](prompts/README.md)
 - 紙面に載せる記事は `content/reel.json` に ID を並べる（並び順＝めくる順）
+
+## デプロイ（ロリポップ！デプロイナウ）
+
+`npm run dist` は、制作資料（`content/` `prompts/` `docs/` など）を公開せず、公開に必要なファイルだけを `dist/` に集めます。CSS/JS は内容ハッシュ付きの `assets/<hash>/` にもコピーし、公開用 `index.html` からそちらを参照するため、再デプロイ時にブラウザの古いアセットキャッシュを避けられます。プロジェクトは静的サイト（`static`）で、ビルドコマンド `npm run dist`、出力ディレクトリ `dist` としてデプロイします。
+
+```powershell
+npm install -g lolipop   # 初回だけ。Node.js 22.12 以上が必要
+lolipop login
+lolipop project link 01M8E4B8K34CGXRH8BWJ4NBC1Z   # 別マシン・再clone時だけ
+lolipop deploy
+```
 
 ## Git 運用
 

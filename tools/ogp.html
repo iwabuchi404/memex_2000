@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<!-- OGP画像（1200×630）の撮影用ページ。npm run ogp で img/ogp.png に書き出す -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDGothic&family=Noto+Serif+JP:wght@700&family=Rajdhani:wght@600&family=Share+Tech+Mono&display=swap">
+<style>
+  :root{--dim:#986736;--mid:#dca059;--bright:#ffd296;--hot:#fff0d4}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1200px;height:630px;overflow:hidden;background:#070402}
+  body{position:relative;font-family:'BIZ UDGothic',sans-serif;color:var(--mid);
+    background:
+      repeating-linear-gradient(0deg, rgba(255,210,150,.02) 0 1px, transparent 1px 4px),
+      radial-gradient(ellipse 70% 90% at 30% 50%, #2a1809 0%, #120a04 60%, #070402 100%)}
+  .mono{font-family:'Share Tech Mono',monospace}
+
+  /* フィルム帯（上下のスプロケット穴） */
+  .film{position:absolute;left:0;right:0;height:26px;
+    background:repeating-linear-gradient(90deg,transparent 0 16px,rgba(0,0,0,.85) 16px 32px,transparent 32px 50px);
+    border-color:rgba(255,210,150,.16);border-style:solid;border-width:0}
+  .film.t{top:22px;border-bottom-width:1px}
+  .film.b{bottom:22px;border-top-width:1px}
+
+  /* 左：合焦したコマ（紙面の一部） */
+  .frame{position:absolute;left:70px;top:92px;width:470px;height:446px;padding:26px 30px;
+    background:linear-gradient(180deg, rgba(52,32,13,.95), rgba(28,17,7,.97));
+    border:1px solid rgba(255,210,150,.34);box-shadow:inset 0 0 46px rgba(0,0,0,.45),0 0 60px rgba(0,0,0,.6)}
+  .frame::before{content:'REEL-2000 // FRAME 03A';position:absolute;top:-22px;left:2px;
+    font-family:'Share Tech Mono',monospace;font-size:12px;letter-spacing:.14em;color:rgba(255,210,150,.6)}
+  .ret{position:absolute;left:61px;top:83px;width:488px;height:464px;border:1px solid rgba(255,224,178,.4);
+    box-shadow:0 0 40px rgba(255,191,114,.14)}
+  .ret::before,.ret::after{content:'';position:absolute;width:22px;height:22px}
+  .ret::before{top:-1px;left:-1px;border-top:2px solid var(--hot);border-left:2px solid var(--hot)}
+  .ret::after{bottom:-1px;right:-1px;border-bottom:2px solid var(--hot);border-right:2px solid var(--hot)}
+  .meta{font-size:13px;color:var(--dim);border-bottom:1px solid rgba(220,160,89,.28);padding-bottom:8px;
+    display:flex;justify-content:space-between}
+  .meta b{font-weight:400;color:var(--bright);border:1px solid rgba(255,210,150,.4);padding:0 7px;font-size:12px}
+  h2{font-family:'Noto Serif JP',serif;font-size:25px;line-height:1.45;color:var(--bright);margin:14px 0 12px;
+    text-shadow:0 0 6px rgba(255,215,150,.3)}
+  .p{font-size:15px;line-height:1.95;color:var(--mid);text-indent:1em}
+  .lk{color:var(--hot);border-bottom:1px dashed var(--bright)}
+  /* digui：行間が割れて別資料が差し込まれる */
+  .dig{margin:10px 0 10px;padding:10px 14px;border:1px solid var(--bright);background:rgba(10,6,2,.88);
+    box-shadow:0 0 22px rgba(255,191,114,.2);font-size:13px;line-height:1.75;color:var(--hot);position:relative}
+  .dig::before{content:'';position:absolute;top:-6px;left:118px;width:9px;height:9px;background:#0a0602;
+    border-left:1px solid var(--bright);border-top:1px solid var(--bright);transform:rotate(45deg)}
+  .dig .h{font-size:11px;color:var(--bright);letter-spacing:.06em;margin-bottom:3px}
+  .slate{position:absolute;left:30px;right:30px;bottom:22px;display:flex;align-items:center;gap:14px;
+    font-size:11.5px;line-height:1.6;letter-spacing:.08em;color:rgba(220,160,89,.55)}
+  .slate .rows{flex:1;border-top:1px dashed rgba(220,160,89,.3);padding-top:8px}
+  .slate b{font-weight:400;color:rgba(255,210,150,.7)}
+  .chart{display:flex;gap:4px;align-items:flex-end;height:36px;padding:4px;border:1px solid rgba(220,160,89,.3);opacity:.55}
+  .chart i{display:block;width:14px;height:100%;
+    background:repeating-linear-gradient(90deg,var(--mid) 0 var(--w),transparent var(--w) calc(var(--w) * 2))}
+  .chart i:nth-child(1){--w:3px}.chart i:nth-child(2){--w:2px;height:80%}
+  .chart i:nth-child(3){--w:1.5px;height:64%}.chart i:nth-child(4){--w:1px;height:50%}
+  .fade{position:absolute;left:0;right:0;bottom:0;height:90px;background:linear-gradient(180deg,transparent,rgba(28,17,7,.98))}
+
+  /* 右：製品カタログ */
+  .cat{position:absolute;left:610px;top:100px;right:50px}
+  .kicker{font-size:13px;letter-spacing:.22em;color:var(--dim)}
+  .name{font-family:'Rajdhani',sans-serif;font-weight:600;font-size:80px;line-height:1;letter-spacing:.05em;white-space:nowrap;
+    color:var(--hot);margin-top:16px;text-shadow:0 0 18px rgba(255,191,114,.35)}
+  .kind{font-size:19px;letter-spacing:.2em;color:var(--bright);margin-top:12px}
+  .rule{height:1px;background:linear-gradient(90deg,var(--bright),transparent);margin:26px 0 22px;opacity:.6}
+  .copy{font-family:'Noto Serif JP',serif;font-size:32px;line-height:1.5;color:var(--hot)}
+  .sub{font-size:15px;line-height:1.85;color:var(--mid);margin-top:16px}
+  .sub b{font-weight:400;color:var(--hot);border:1px solid rgba(255,210,150,.5);padding:0 6px;margin-right:2px}
+  .note{position:absolute;left:610px;bottom:62px;font-size:11.5px;color:var(--dim);letter-spacing:.04em}
+
+  /* 光学の質感：周辺減光と反射 */
+  .vig{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 160px 50px rgba(0,0,0,.8)}
+  .glare{position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse 40% 34% at 26% 18%,rgba(255,240,210,.08),transparent 70%)}
+</style>
+</head>
+<body>
+  <div class="film t"></div>
+  <div class="film b"></div>
+
+  <div class="ret"></div>
+  <div class="frame">
+    <div class="meta"><span>全国日報　2000年3月8日</span><b class="mono">2000</b></div>
+    <h2>個人出版の事前審査、<br>14日に短縮へ</h2>
+    <div class="p">内務省は、個人や同好会が発行する出版物の<span class="lk">事前審査</span>にかかる期間を、7月から原則14日以内に</div>
+    <div class="dig">
+      <div class="h">法令 — 外国干渉防止法　1956</div>
+      第十四条　出版物を発行しようとする者は、発行の前に内務大臣の審査を受けなければならない。<br>２　前項の審査の基準は、<span class="lk">政令</span>で定める。
+    </div>
+    <div class="p">短縮すると発表した。現在は平均40日ほどかかっている。</div>
+    <div class="slate">
+      <div class="chart"><i></i><i></i><i></i><i></i></div>
+      <div class="rows">収録番号 <b class="mono">N-000308-03</b>　縮率 <b class="mono">1:18</b>　閲覧区分 一般<br>原資料 新聞　索引 3</div>
+    </div>
+  </div>
+
+  <div class="cat">
+    <div class="kicker mono">OPTICAL INFORMATION ARCHIVE SYSTEM</div>
+    <div class="name">MEMEX 2000</div>
+    <div class="kind">光学式情報記録閲覧装置</div>
+    <div class="rule"></div>
+    <div class="copy">情報を辿る。<br>知識をつなぐ。</div>
+    <div class="sub">行間に関連資料を展開する <b class="mono">digui</b> 搭載。<br>1945年、Memex構想から55年。</div>
+  </div>
+  <div class="note">※一部の記録は、法令及び資料提供元の規定により閲覧が制限されています。</div>
+
+  <div class="vig"></div>
+  <div class="glare"></div>
+</body>
+</html>

@@ -74,6 +74,20 @@ html,body{width:100%;height:100%;overflow:hidden;background:#050302;color:var(--
 .sprockets.top{top:10px;border-bottom:1px solid rgba(255,210,150,.15)}
 .sprockets.bot{bottom:10px;border-top:1px solid rgba(255,210,150,.15)}
 
+/* リール交換時の機械式アパーチャシャッター（上下ブレードが閉じてカートリッジを入れ替える） */
+.gate-shutter{position:absolute;inset:0;z-index:16;pointer-events:none;overflow:hidden}
+.gate-shutter::before,.gate-shutter::after{content:'';position:absolute;left:0;right:0;height:50.5%;
+  background:
+    repeating-linear-gradient(90deg, rgba(255,210,150,.018) 0 1px, transparent 1px 4px),
+    linear-gradient(180deg, #130b05, #070402);
+  transition:transform .24s cubic-bezier(.52,.04,.28,1)}
+.gate-shutter::before{top:0;transform-origin:top;transform:scaleY(0);
+  border-bottom:1px solid rgba(255,218,160,.48);box-shadow:0 8px 24px rgba(0,0,0,.85)}
+.gate-shutter::after{bottom:0;transform-origin:bottom;transform:scaleY(0);
+  border-top:1px solid rgba(255,218,160,.48);box-shadow:0 -8px 24px rgba(0,0,0,.85)}
+.stage.swapping-shut .gate-shutter::before,.stage.swapping-shut .gate-shutter::after{transform:scaleY(1)}
+.stage.swapping-eject .strip{opacity:.38;filter:blur(2.5px) brightness(.72);transition:opacity .2s,filter .2s}
+
 /* 各フィルムコマ（メインエリア外の前後コマは光学的にボケて暗く落ちる） */
 .frame{flex:none;width:var(--fw);height:min(calc(100% - 84px), 760px);margin:0 22px;position:relative;
   padding:1.5em 1.9em 1.05em;display:flex;flex-direction:column;gap:.75em;
@@ -86,7 +100,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#050302;color:var(--
 .frame.active{opacity:1;filter:none}
 .frame:not(.active){pointer-events:none}
 .frame::before{content:attr(data-code);position:absolute;top:-22px;left:2px;
-  font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:.14em;color:rgba(255,210,150,.48)}
+  font-family:'Share Tech Mono',monospace;font-size:11px;letter-spacing:.14em;color:rgba(255,210,150,.62)}
 .frame::after{content:'';position:absolute;top:-18px;right:2px;width:54px;height:6px;opacity:.45;
   background:repeating-linear-gradient(90deg, var(--bright) 0 3px, transparent 3px 6px, var(--bright) 6px 12px, transparent 12px 16px)}
 
@@ -98,7 +112,7 @@ h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,
   color:var(--bright);text-shadow:0 0 5px rgba(255,215,150,.28)}
 
 .body-wrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
-.body{flex:1;overflow-y:auto;font-size:clamp(14.5px,1.28vw,17px);line-height:1.95;letter-spacing:.03em;
+.body{flex:1;overflow-y:auto;display:flex;flex-direction:column;font-size:clamp(14.5px,1.28vw,17px);line-height:1.95;letter-spacing:.03em;
   padding-right:.55em;padding-bottom:1.2em;scrollbar-width:thin;scrollbar-color:var(--dim) transparent;
   scroll-behavior:smooth;transition:opacity .12s linear}
 .stage.winding .body{opacity:.4}
@@ -109,6 +123,23 @@ h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,
 .para{position:relative;transition:opacity .22s ease}
 .para+.para{margin-top:.8em}
 .frame > .body-wrap > .body > .para{text-indent:1em}
+
+/* マイクロフィルムの管理情報（短い記事のコマ下部の余白に敷く。長い記事では本文の後に続く） */
+.slate{margin-top:auto;padding-top:1.8em;display:flex;align-items:center;gap:1.1em;
+  font-size:11px;line-height:1.5;letter-spacing:.08em;color:rgba(220,160,89,.5);text-indent:0;user-select:none}
+.slate-rows{flex:1;display:flex;flex-direction:column;gap:.3em;padding:.6em 0 .1em;
+  border-top:1px dashed rgba(220,160,89,.26)}
+.slate-rows > div{display:flex;flex-wrap:wrap;gap:.1em 1.5em}
+.slate-rows b{font-weight:400;color:rgba(255,210,150,.62);letter-spacing:.1em}
+/* 解像力チャート（縞の間隔が段々細くなる、撮影品質の確認用パターン） */
+.slate-chart{flex:none;display:flex;gap:4px;align-items:flex-end;height:34px;padding:4px;opacity:.5;
+  border:1px solid rgba(220,160,89,.3)}
+.slate-chart i{display:block;width:14px;height:100%;
+  background:repeating-linear-gradient(90deg,var(--mid) 0 var(--w),transparent var(--w) calc(var(--w) * 2))}
+.slate-chart i:nth-child(1){--w:3px}
+.slate-chart i:nth-child(2){--w:2px;height:80%}
+.slate-chart i:nth-child(3){--w:1.5px;height:64%}
+.slate-chart i:nth-child(4){--w:1px;height:50%}
 
 /* リンク語（掘れる語） */
 .lk{color:var(--hot);background:rgba(255,210,150,.09);border-bottom:1px dashed var(--bright);
@@ -205,22 +236,76 @@ h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,
 .mtxt{padding:.6em .85em .7em;font-size:13.5px;line-height:1.8;color:var(--hot);white-space:pre-wrap}
 .mtxt.typing::after{content:'▍';animation:blink 1s steps(1) infinite;margin-left:.1em}
 
-.foot{font-size:11px;color:var(--dim);display:flex;justify-content:space-between;align-items:center;
+/* ---------- 利用者記録（自分の注釈・追記）：前利用者の琥珀色と区別して、鉛筆のような青灰色で書く ---------- */
+:root{--ink:#cfdbe6}
+/* 本文の選択色と、選択範囲の下に出る［✎ 注釈］ボタン */
+.frame ::selection{background:rgba(207,219,230,.28);color:var(--hot)}
+.sel-note-btn{position:fixed;left:0;top:0;z-index:45;font-family:'BIZ UDGothic',sans-serif;font-size:12.5px;
+  padding:.35em .85em;min-height:30px;cursor:pointer;color:var(--ink);background:rgba(14,10,6,.96);
+  border:1px solid rgba(207,219,230,.7);box-shadow:0 4px 18px rgba(0,0,0,.6),0 0 12px rgba(207,219,230,.15)}
+.sel-note-btn:hover{background:rgba(40,46,52,.96);border-color:var(--ink)}
+.sel-note-btn[hidden]{display:none}
+
+/* 段落末の「利用者記録」チップ */
+.nchip{display:inline-flex;align-items:center;gap:3px;font-family:'Share Tech Mono','BIZ UDGothic',sans-serif;
+  font-size:.74em;line-height:1.3;color:var(--ink);background:rgba(207,219,230,.08);
+  border:1px solid rgba(207,219,230,.45);padding:1px 6px;margin-left:.45em;vertical-align:.08em;
+  cursor:pointer;text-indent:0;user-select:none;transition:all .18s}
+.nchip::before{content:'✎';font-size:.9em}
+/* 注釈の引用（選んだ文） */
+.note-quote{margin:.55em .7em 0;padding:.1em .6em;font-size:12.5px;line-height:1.7;color:rgba(207,219,230,.75);
+  border-left:2px solid rgba(207,219,230,.4);text-indent:0}
+.nchip:hover,.nchip.open{background:rgba(207,219,230,.2)}
+
+/* 注釈の分割投影と記入欄 */
+.dig.note-dig{border-left:2px solid var(--ink);background:rgba(20,13,6,.95)}
+.dig.note-dig .dig-yr{background:transparent;color:var(--ink);border:1px solid rgba(207,219,230,.5)}
+.note-ed{padding:.55em .7em .6em;display:flex;flex-direction:column;gap:.45em}
+.note-ta{width:100%;min-height:4.8em;resize:vertical;padding:.5em .6em;font:inherit;font-size:14px;line-height:1.75;
+  color:var(--ink);background:rgba(6,4,2,.85);border:1px solid rgba(207,219,230,.3);outline:none;text-indent:0}
+.note-ta:focus{border-color:rgba(207,219,230,.7);box-shadow:0 0 0 1px rgba(207,219,230,.15)}
+.note-ta::placeholder{color:rgba(207,219,230,.32)}
+.note-bar{display:flex;align-items:center;justify-content:space-between;gap:.5em;flex-wrap:wrap}
+.note-count{font-size:10.5px;color:var(--dim)}
+.note-btns{display:flex;gap:.4em}
+.note-btn{font-family:'BIZ UDGothic',sans-serif;font-size:12px;min-height:30px;padding:0 .85em;cursor:pointer;
+  color:var(--mid);background:rgba(12,7,3,.82);border:1px solid rgba(220,160,89,.35);transition:all .15s}
+.note-btn:hover{color:var(--hot);border-color:var(--hot)}
+.note-btn.primary{color:var(--ink);border-color:rgba(207,219,230,.6);background:rgba(207,219,230,.1)}
+
+/* 前利用者メモへの追記：本文の直後に、自分の筆跡の色で続ける */
+.mtxt-add{color:var(--ink);border-bottom:1px dotted rgba(207,219,230,.45)}
+.mappend{padding:0 .85em .65em}
+.mappend:empty{display:none}
+/* 文末の［追記］：メモ本文に続くインラインの小さなボタン */
+.mappend-btn{display:inline-flex;align-items:center;gap:2px;margin-left:.5em;padding:0 6px;vertical-align:.1em;
+  font-family:'BIZ UDGothic',sans-serif;font-size:.78em;line-height:1.5;cursor:pointer;white-space:nowrap;
+  color:var(--ink);background:rgba(207,219,230,.08);border:1px solid rgba(207,219,230,.45);transition:all .15s}
+.mappend-btn::before{content:'✎';font-size:.9em}
+.mappend-btn:hover{background:rgba(207,219,230,.2);border-color:var(--ink)}
+.mappend-btn[hidden]{display:none}
+.mappend .note-ed{padding:0}
+
+/* 利用案内：記録の消去（2回押しで確定） */
+.g-erase{align-self:flex-start;margin-top:.4em;min-height:30px;font-size:11.5px}
+.g-erase.armed{color:var(--hot);border-color:var(--hot);background:rgba(255,120,60,.14)}
+
+.foot{font-size:11.5px;color:var(--dim);display:flex;justify-content:space-between;align-items:center;
   border-top:1px solid rgba(220,160,89,.18);padding-top:.4em}
 
 /* 上部機器ベゼル（投影窓の直上に密着） */
 .top{position:relative;flex:none;z-index:30;display:flex;justify-content:space-between;align-items:center;
-  gap:.7em;padding:9px 18px;font-size:11px;color:var(--dim);
+  gap:.7em;padding:9px 18px;font-size:12px;color:var(--dim);
   background:
     repeating-linear-gradient(90deg, rgba(255,210,150,.025) 0 1px, transparent 1px 3px),
     linear-gradient(180deg, #160e07, #0d0804);
   border-bottom:1px solid rgba(220,160,89,.26);
   box-shadow:inset 0 -1px 0 rgba(0,0,0,.85)}
-.spec{font-size:10px;letter-spacing:.12em;color:rgba(220,160,89,.52);border-right:1px solid rgba(220,160,89,.24);
+.spec{font-size:11px;letter-spacing:.12em;color:rgba(220,160,89,.72);border-right:1px solid rgba(220,160,89,.24);
   padding-right:.7em;flex:none}
 .status-l{display:flex;align-items:center;gap:.55em;overflow:hidden;min-width:0;flex:1}
 .fbadge{display:inline-flex;align-items:center;gap:5px;border:1px solid rgba(220,160,89,.35);
-  padding:2px 7px;font-size:10px;letter-spacing:.09em;color:var(--dim);flex:none;transition:all .2s}
+  padding:2px 7px;font-size:11px;letter-spacing:.09em;color:var(--mid);flex:none;transition:all .2s}
 .fbadge i{width:6px;height:6px;border-radius:50%;background:var(--dim);transition:all .2s}
 .fbadge.locked{color:var(--hot);border-color:rgba(255,210,150,.6)}
 .fbadge.locked i{background:#ffd296;box-shadow:0 0 8px #ffd296}
@@ -228,15 +313,66 @@ h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,
 .fbadge.moving i{background:#ff7b29;box-shadow:0 0 6px #ff7b29}
 .crumb{display:flex;align-items:center;gap:.25em;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
 .crumb::-webkit-scrollbar{display:none}
-.crumb button{font-family:'BIZ UDGothic',sans-serif;font-size:11px;color:var(--dim);background:transparent;
+.crumb button{font-family:'BIZ UDGothic',sans-serif;font-size:12px;color:var(--mid);background:transparent;
   border:0;padding:2px 4px;cursor:pointer;white-space:nowrap}
 .crumb button:hover{color:var(--hot);text-decoration:underline}
 .crumb button:last-child{color:var(--bright)}
 .crumb .sep{opacity:.45;font-size:10px}
 .top-r{display:flex;align-items:center;gap:.4em;flex:none}
-.top-r a,.top-r button{font-size:11px;color:var(--dim);text-decoration:none;border:1px solid rgba(220,160,89,.32);
-  padding:2px 7px;min-height:26px;display:inline-flex;align-items:center;background:rgba(12,7,3,.75);cursor:pointer}
+.top-r a,.top-r button{font-size:12px;color:var(--mid);text-decoration:none;border:1px solid rgba(220,160,89,.32);
+  padding:2px 9px;min-height:28px;display:inline-flex;align-items:center;background:rgba(12,7,3,.75);cursor:pointer}
 .top-r a:hover,.top-r button:hover{color:var(--bright);border-color:var(--bright)}
+.top-r button.active-guide{color:var(--hot);border-color:rgba(255,210,150,.62);background:rgba(220,160,89,.16)}
+
+/* 初回利用案内フィルム（取扱説明書・操作図版・利用規約） */
+.guide-frame > .body-wrap > .body > .para{text-indent:0}
+.g-plate{display:flex;justify-content:space-between;gap:.6em;flex-wrap:wrap;font-size:10.5px;letter-spacing:.1em;
+  color:var(--dim);border:1px solid rgba(220,160,89,.28);background:rgba(10,6,2,.55);padding:.38em .68em;margin-bottom:.85em}
+.g-lead{color:var(--hot);font-size:1.04em}
+.g-manual{display:flex;flex-direction:column;gap:.5em}
+.g-card{display:flex;align-items:flex-start;gap:.85em;padding:.45em .72em;
+  border:1px solid rgba(220,160,89,.26);background:rgba(14,8,3,.62)}
+.g-fig{flex:none;width:128px;border:1px solid rgba(220,160,89,.28);background:rgba(8,4,1,.75);
+  color:var(--bright);display:flex;align-items:center;justify-content:center;padding:2px}
+.g-svg{width:100%;height:auto;display:block}
+.g-desc{flex:1;min-width:0;font-size:.93em;line-height:1.7}
+.g-desc .para{text-indent:0}
+.g-h{color:var(--bright);font-weight:700;font-size:.98em;margin-bottom:.2em;letter-spacing:.04em}
+
+.g-terms{display:flex;flex-direction:column;gap:.52em;padding:.62em .8em;
+  border:1px solid rgba(220,160,89,.28);background:rgba(12,7,3,.62);font-size:.92em;line-height:1.75}
+.g-clause{display:flex;flex-direction:column;gap:.08em}
+.g-clause > .para{text-indent:0;margin-top:0}
+.g-clause b{color:var(--bright);font-weight:700;font-size:.95em;letter-spacing:.04em}
+
+.g-confirm{margin-top:.75em;padding-top:.68em;border-top:1px dashed rgba(220,160,89,.32);
+  display:flex;flex-direction:column;gap:.65em}
+.g-check{display:inline-flex;align-items:center;gap:.55em;cursor:pointer;color:var(--bright);
+  font-size:.95em;user-select:none}
+.g-check input{position:absolute;opacity:0;pointer-events:none}
+.g-box{width:16px;height:16px;border:1px solid var(--bright);background:rgba(10,6,2,.85);
+  display:inline-flex;align-items:center;justify-content:center;flex:none;transition:all .16s}
+.g-check input:focus-visible + .g-box{outline:1px solid var(--hot);outline-offset:2px}
+.g-check input:checked + .g-box{background:rgba(255,210,150,.24);border-color:var(--hot);box-shadow:0 0 10px rgba(255,191,114,.3)}
+.g-check input:checked + .g-box::after{content:'✓';font-size:12px;line-height:1;color:var(--hot)}
+
+.g-actions{margin-top:.85em;display:flex;justify-content:space-between;align-items:center;gap:.6em;flex-wrap:wrap}
+.g-confirm .g-actions{margin-top:0}
+.g-btn{font-family:'BIZ UDGothic',sans-serif;font-size:13px;padding:.48em 1.05em;min-height:36px;
+  cursor:pointer;transition:all .18s;border:1px solid var(--edge);background:rgba(12,7,3,.82);color:var(--mid)}
+.g-btn.subtle{font-size:12px;color:var(--dim);border-color:rgba(220,160,89,.26)}
+.g-btn.primary{color:var(--hot);border-color:var(--bright);background:rgba(220,160,89,.16);
+  box-shadow:0 0 14px rgba(255,191,114,.14)}
+.g-btn:hover:not(:disabled){color:var(--hot);border-color:var(--hot);background:rgba(255,210,150,.22)}
+.g-btn:disabled{opacity:.34;cursor:not-allowed;box-shadow:none;border-color:rgba(220,160,89,.25);background:rgba(12,7,3,.6);color:var(--dim)}
+
+/* 本編リール装填完了トースト */
+.ready-toast{position:absolute;top:16px;left:50%;transform:translate(-50%,-8px);z-index:25;
+  max-width:min(560px,90vw);padding:.48em 1.1em;font-size:12.5px;letter-spacing:.05em;text-align:center;
+  color:var(--hot);background:rgba(20,12,5,.94);border:1px solid var(--bright);
+  box-shadow:0 0 24px rgba(255,191,114,.22);pointer-events:none;
+  opacity:0;transition:opacity .32s ease,transform .32s ease}
+.ready-toast.show{opacity:1;transform:translate(-50%,0)}
 
 /* 下部操作盤（投影窓の直下に密着した機器コンソール） */
 .deck{position:relative;flex:none;z-index:30;width:100%;padding:10px 18px 12px;
@@ -248,40 +384,62 @@ h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,
   box-shadow:inset 0 1px 0 rgba(255,210,150,.08)}
 .deck-inner{width:min(960px,100%);display:flex;flex-direction:column;gap:7px}
 .reel-row{width:100%;display:flex;align-items:center;gap:8px}
-.reel-track{position:relative;flex:1;height:38px;border:1px solid rgba(220,160,89,.38);
-  background:rgba(10,6,2,.88);cursor:ew-resize;display:flex;align-items:center;padding:0 10px;
-  touch-action:none;user-select:none;overflow:hidden}
-.reel-marks{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:flex-end;
-  padding:0 14px 4px;pointer-events:none}
-.reel-marks span{font-family:'Share Tech Mono',monospace;font-size:9px;color:rgba(220,160,89,.42);
-  display:flex;flex-direction:column;align-items:center;gap:2px}
-.reel-marks span::before{content:'';width:1px;height:7px;background:rgba(220,160,89,.36)}
-.reel-marks span.on{color:var(--hot)}
-.reel-marks span.on::before{height:11px;background:var(--hot)}
-.reel-thumb{position:absolute;top:2px;bottom:2px;width:44px;transform:translateX(-50%);
+/* 時間軸の目盛り帯：カーソルは中央固定、目盛り（.reel-marks）が左右に流れる */
+.reel-track{position:relative;flex:1;height:46px;border:1px solid rgba(220,160,89,.38);
+  background:rgba(10,6,2,.88);cursor:grab;touch-action:none;user-select:none;overflow:hidden}
+.reel-track:active{cursor:grabbing}
+/* 左右の端は暗がりに消える */
+.reel-track::before,.reel-track::after{content:'';position:absolute;top:0;bottom:0;width:min(90px,16%);z-index:2;pointer-events:none}
+.reel-track::before{left:0;background:linear-gradient(90deg,rgba(10,6,2,.96),transparent)}
+.reel-track::after{right:0;background:linear-gradient(270deg,rgba(10,6,2,.96),transparent)}
+.reel-marks{position:absolute;top:0;bottom:0;left:0;width:0;pointer-events:none;will-change:transform}
+/* 月の境界：縦線と月名（上段） */
+.reel-mo{position:absolute;top:0;bottom:0;border-left:1px solid rgba(220,160,89,.3)}
+.reel-mo b{position:absolute;top:3px;left:5px;font-family:'Share Tech Mono','BIZ UDGothic',monospace;font-weight:400;
+  font-size:10.5px;letter-spacing:.06em;color:rgba(255,210,150,.58);white-space:nowrap}
+/* コマ：目盛り線と日付（下段） */
+.reel-fr{position:absolute;bottom:3px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:1px}
+.reel-fr::before{content:'';width:1px;height:9px;background:rgba(220,160,89,.55)}
+.reel-fr b{font-family:'Share Tech Mono',monospace;font-weight:400;font-size:10.5px;line-height:1.1;
+  color:rgba(220,160,89,.62);white-space:nowrap}
+.reel-fr.nolabel:not(.on) b{visibility:hidden}
+/* 閲覧の痕跡：読んだコマは目盛りが明るい。digui を掘ったコマは目盛りの上に点 */
+.stage:not(.guide-mode) .reel-fr:not(.read):not(.on)::before{background:rgba(220,160,89,.28)}
+.reel-fr.read::before{background:rgba(255,210,150,.8)}
+.reel-fr.dug::after{content:'';position:absolute;top:-6px;width:3px;height:3px;border-radius:50%;
+  background:var(--bright);box-shadow:0 0 4px rgba(255,210,150,.7)}
+.reel-fr.on::before{height:14px;background:var(--hot);box-shadow:0 0 6px rgba(255,210,150,.6)}
+.reel-fr.on b{color:var(--hot)}
+.reel-thumb{position:absolute;top:2px;bottom:2px;left:50%;width:44px;transform:translateX(-50%);z-index:3;
   border:1px solid var(--bright);background:rgba(255,210,150,.14);
   box-shadow:0 0 12px rgba(255,191,114,.18);pointer-events:none;
   display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--hot)}
-.reel-thumb::after{content:'';position:absolute;left:50%;top:3px;bottom:3px;width:1px;background:var(--hot);opacity:.75}
-.reel-ptr{position:absolute;top:4px;bottom:4px;width:2px;transform:translateX(-50%);
+.reel-thumb::after{content:'';position:absolute;left:50%;top:3px;height:45%;width:1px;background:var(--hot);opacity:.75}
+.reel-ptr{position:absolute;top:4px;bottom:4px;width:2px;transform:translateX(-50%);z-index:3;
   background:rgba(255,224,178,.55);box-shadow:0 0 8px rgba(255,210,150,.45);
   pointer-events:none;opacity:0;transition:opacity .12s}
 .reel-ptr.on{opacity:1}
+/* 全体バー：全コマの点と、いま目盛り帯に見えている範囲 */
+.reel-ov{position:relative;width:100%;height:6px;margin-top:-3px;border-bottom:1px solid rgba(220,160,89,.2)}
+.reel-ov i{position:absolute;top:1px;width:1px;height:4px;background:rgba(220,160,89,.3)}
+.reel-ov i.read{background:rgba(255,210,150,.75)}
+.reel-ov-win{position:absolute;top:0;bottom:-1px;background:rgba(255,210,150,.12);
+  border:1px solid rgba(255,210,150,.4);border-bottom:0}
 
 .ctrl-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .nav-btns{display:flex;align-items:center;gap:6px}
 .deck button{font-family:'BIZ UDGothic',sans-serif;font-size:12.5px;color:var(--mid);background:rgba(12,7,3,.82);
   border:1px solid var(--edge);padding:.42em .9em;min-height:36px;cursor:pointer;transition:all .18s}
 .deck button:hover:not(:disabled){color:var(--bright);border-color:var(--bright);background:rgba(220,160,89,.12)}
-.deck button:disabled{opacity:.3;cursor:default}
+.deck button:disabled{opacity:.38;cursor:default}
 .deck button[hidden]{display:none}
-.counter{font-size:11.5px;color:var(--dim);min-width:4.2em;text-align:center}
+.counter{font-size:13px;color:var(--mid);min-width:4.2em;text-align:center}
 .counter b{color:var(--bright);font-weight:400}
 
-.focus-ctl{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--dim);
+.focus-ctl{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--mid);
   border:1px solid rgba(220,160,89,.28);padding:3px 9px;background:rgba(10,6,2,.78);min-height:36px}
 .focus-ctl input[type=range]{width:92px;accent-color:#ffd296;cursor:ew-resize}
-.focus-ctl .auto-btn{min-height:24px;padding:0 7px;font-size:10.5px;border-color:rgba(220,160,89,.35)}
+.focus-ctl .auto-btn{min-height:26px;padding:0 8px;font-size:11.5px;border-color:rgba(220,160,89,.35)}
 
 /* 光学オーバーレイ（事前生成粒子・すりガラス反射・周辺減光） */
 .ov{position:fixed;inset:0;pointer-events:none}
@@ -295,13 +453,46 @@ h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,
   100%{transform:translate3d(0,0,0)}
 }
 .glare{z-index:41;inset:-10%;background:radial-gradient(ellipse 46% 36% at 30% 20%,rgba(255,240,210,.085),transparent 70%)}
-.vignette{z-index:42;box-shadow:inset 0 0 150px 55px rgba(0,0,0,.84),inset 0 0 8px 1px rgba(255,210,150,.08)}
+/* 周辺減光は投影窓の中だけにかける（上下の操作盤の文字を暗くしない） */
+.vignette{position:absolute;inset:0;z-index:14;pointer-events:none;
+  box-shadow:inset 0 0 130px 40px rgba(0,0,0,.78),inset 0 0 8px 1px rgba(255,210,150,.08)}
 
 /* ランプ点灯起動画面 */
 .power{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:1.1em;background:#050302;transition:opacity .5s ease}
+  gap:2.2em;padding:24px;transition:opacity .5s ease;
+  background:
+    repeating-linear-gradient(0deg, rgba(255,210,150,.016) 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse 60% 70% at 50% 46%, #1a0f06 0%, #0a0603 60%, #050302 100%)}
 .power.hide{opacity:0;pointer-events:none}
-.power-kicker{font-size:11px;letter-spacing:.2em;color:var(--dim);opacity:.78}
+
+/* 製品カタログ風の銘板 */
+.pw-plate{display:flex;flex-direction:column;align-items:center;text-align:center;width:min(520px,100%)}
+.pw-kicker{font-size:11px;letter-spacing:.24em;color:var(--dim)}
+.pw-name{font-family:'Rajdhani','Share Tech Mono',sans-serif;font-weight:600;font-size:clamp(44px,9vw,76px);line-height:1;
+  letter-spacing:.06em;color:var(--hot);margin-top:.28em;white-space:nowrap;text-shadow:0 0 18px rgba(255,191,114,.3)}
+.pw-kind{font-size:clamp(13px,2.4vw,16px);letter-spacing:.24em;color:var(--bright);margin-top:.7em}
+.pw-rule{width:min(300px,70%);height:1px;margin:1.7em 0 1.4em;opacity:.6;
+  background:linear-gradient(90deg,transparent,var(--bright),transparent)}
+.pw-copy{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,3.4vw,24px);line-height:1.6;color:var(--hot)}
+/* 点灯ボタンと自己診断表示を同じ枠で入れ替える（高さを固定して画面が跳ねないようにする） */
+.pw-slot{position:relative;width:min(340px,100%);height:128px;margin-top:1.6em;display:flex;align-items:center;justify-content:center}
+.power.booting #powerBtn{display:none}
+.pw-spec{margin-top:.6em;font-size:10px;letter-spacing:.14em;color:rgba(220,160,89,.45)}
+
+/* 自己診断：1行ずつ現れ、結果が点く */
+.pw-log{list-style:none;width:100%;display:none;flex-direction:column;gap:.42em;font-size:12.5px;letter-spacing:.06em;text-align:left}
+.power.booting .pw-log{display:flex}
+.pw-log li{display:flex;align-items:center;gap:.6em;opacity:0;color:var(--dim);transition:opacity .12s}
+.pw-log li.show{opacity:1}
+.pl-k{flex:none;font-family:'BIZ UDGothic',sans-serif;color:var(--mid)}
+.pl-dots{flex:1;border-bottom:1px dotted rgba(220,160,89,.35);transform:translateY(-3px)}
+.pl-v{flex:none;font-family:'BIZ UDGothic',sans-serif;color:var(--hot);opacity:0;transition:opacity .1s}
+.pw-log li.ok .pl-v{opacity:1}
+.pl-gauge{flex:none;width:64px;height:7px;border:1px solid rgba(220,160,89,.45);padding:1px}
+.pl-gauge i{display:block;height:100%;width:0;background:var(--bright);box-shadow:0 0 6px rgba(255,191,114,.5)}
+.pw-log li.show .pl-gauge i{transition:width var(--gauge-ms,500ms) cubic-bezier(.3,.1,.4,1);width:100%}
+.pw-log li.ok .pl-gauge{display:none}
+
 #powerBtn{display:flex;align-items:center;gap:.75em;color:var(--bright);background:rgba(16,9,4,.92);
   border:1px solid rgba(220,160,89,.65);padding:.95em 2.1em;font-size:15px;cursor:pointer;transition:all .2s}
 #powerBtn:hover{border-color:var(--hot);box-shadow:0 0 26px rgba(255,191,114,.22)}
@@ -309,18 +500,34 @@ h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,
 @keyframes bulb{50%{box-shadow:0 0 12px #ffaa44;background:#cc6a18}}
 .power-note{max-width:min(420px,84vw);font-size:12px;line-height:1.85;color:var(--dim);text-align:center}
 
+/* 点火時のランプのちらつき（温まりかけの電球）。起動の1回だけ */
+.lamp-flash.go.ignite{animation:lampIgnite 1.6s linear both}
+@keyframes lampIgnite{
+  0%{opacity:0;transform:scale(.3)}
+  5%{opacity:.55;transform:scale(.7)}
+  9%{opacity:.08}
+  14%{opacity:.62;transform:scale(.85)}
+  19%{opacity:.18}
+  26%{opacity:.8;transform:scale(.95)}
+  100%{opacity:0;transform:scale(1.38)}
+}
+
 @media (max-width:700px){
   :root{--fw:90vw}
-  .top{padding:7px 10px;font-size:10px}
+  .top{padding:7px 10px;font-size:11px}
   .spec{display:none}
   .frame{padding:1.05em 1.0em .85em;margin:0 14px;height:calc(100% - 76px)}
   .reticle{width:calc(var(--fw) + 12px);height:calc(100% - 64px)}
   h2{font-size:18px}
   .body{font-size:14px}
-  .fbadge{padding:2px 5px;font-size:9.5px}
+  .fbadge{padding:2px 5px;font-size:10.5px}
   .dig[data-depth="2"],.dig[data-depth="3"],.dig[data-depth="4"]{margin-left:4px}
   .deck{padding:7px 10px 9px;gap:6px}
-  .reel-track{height:34px}
+  .reel-track{height:42px}
+  .pw-spec{font-size:9px;letter-spacing:.06em;white-space:nowrap}
+  .note-ta{font-size:16px}
+  .g-card{flex-direction:column;gap:.45em;padding:.5em .6em}
+  .g-fig{width:108px}
   .focus-ctl input[type=range]{width:62px}
   .deck button{padding:.38em .72em;font-size:12px}
 }

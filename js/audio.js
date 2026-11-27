@@ -118,6 +118,41 @@ export function splitSound(depth, isCore, closing){
   } catch (e) {}
 }
 
+/* リール丸ごと入れ替え：シャッター閉鎖＋高速巻取り → カートリッジ装填「ガコン！」 → 先端送り込み */
+export function reelSwapSound(){
+  if (muted) return;
+  try {
+    const c = ac(), t = c.currentTime;
+    // 1) シャッター＆爪解除「カシャッ」
+    mechClick(c, t, 2900, 1.9, 0.018, 0.22, 180, 0.09);
+    mechClick(c, t + 0.018, 1600, 2.2, 0.024, 0.18, 130, 0.08);
+    // 2) 旧フィルム高速巻取りモーター＆スプロケット連打
+    const wh = c.createBufferSource();
+    wh.buffer = getNoiseBuf(c);
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass'; bp.Q.value = 3.2;
+    bp.frequency.setValueAtTime(190, t + 0.03);
+    bp.frequency.exponentialRampToValueAtTime(460, t + 0.27);
+    const wg = c.createGain();
+    wg.gain.setValueAtTime(0.0001, t + 0.03);
+    wg.gain.linearRampToValueAtTime(0.085, t + 0.08);
+    wg.gain.exponentialRampToValueAtTime(0.0001, t + 0.29);
+    wh.connect(bp).connect(wg).connect(c.destination);
+    wh.start(t + 0.03, 0.2, 0.28);
+    for (let i = 0; i < 8; i++){
+      mechClick(c, t + 0.04 + i * 0.027, 2150 + i * 135, 2.7, 0.009, 0.085, 250, 0.015);
+    }
+    // 3) 新カートリッジ装填の重い金属ロック「ガコンッ・カチャ！」
+    mechClick(c, t + 0.31, 1180, 1.8, 0.034, 0.32, 92, 0.20);
+    mechClick(c, t + 0.345, 2750, 2.1, 0.018, 0.24, 165, 0.11);
+    mechClick(c, t + 0.368, 3800, 2.4, 0.014, 0.16, 0, 0);
+    // 4) 新フィルム先端のゲート送り込みラチェット
+    for (let i = 0; i < 4; i++){
+      mechClick(c, t + 0.415 + i * 0.026, 2050 - i * 70, 2.5, 0.011, 0.10, 220, 0.022);
+    }
+  } catch (e) {}
+}
+
 /* ミュート切替（冷却ファンの常駐音も追従させる）。切替後の状態を返す */
 export function toggleMute(){
   muted = !muted;

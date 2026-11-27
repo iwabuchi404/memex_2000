@@ -4,6 +4,19 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MEMEX 2000 — 光学資料閲覧機</title>
+<meta name="description" content="光学式情報記録閲覧装置 MEMEX 2000。2000年の新聞と記録資料を、フィルム送りと行間展開（digui）で辿る。情報を辿る。知識をつなぐ。">
+<!-- OGP（画像は npm run ogp で tools/ogp.html から生成。og:image は絶対URLが必要） -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MEMEX 2000">
+<meta property="og:title" content="MEMEX 2000 — 光学式情報記録閲覧装置">
+<meta property="og:description" content="情報を辿る。知識をつなぐ。2000年の新聞と記録資料を、フィルム送りと行間展開（digui）で辿る。">
+<meta property="og:url" content="https://memex-2000.lolipop-now.app/">
+<meta property="og:image" content="https://memex-2000.lolipop-now.app/img/ogp.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ja_JP">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a0603">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDGothic&family=Noto+Serif+JP:wght@700&family=Rajdhani:wght@600&family=Share+Tech+Mono&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -17,32 +30,35 @@
       <div class="crumb" id="crumb"></div>
     </div>
     <div class="top-r">
-      <button id="muteBtn">音 ON</button>
-      <a href="../" title="Z軸＋digui版">Z軸版</a>
-      <a href="../orig/" title="現行のモーダル版">現行版</a>
+      <button type="button" id="guideBtn">利用案内</button>
+      <button type="button" id="muteBtn">音 ON</button>
     </div>
   </div>
 
   <div class="gate-wrap">
+    <div class="ready-toast" id="readyToast" role="status" aria-live="polite"></div>
     <div class="gate" id="gate">
       <div class="ruler top"></div>
       <div class="sprockets top" id="spTop"></div>
+      <div class="gate-shutter" id="gateShutter" aria-hidden="true"></div>
       <div class="reticle" id="reticle"></div>
       <div class="strip" id="strip"></div>
       <div class="sprockets bot" id="spBot"></div>
       <div class="ruler bot"></div>
     </div>
+    <div class="vignette" aria-hidden="true"></div>
   </div>
 
   <div class="deck">
     <div class="deck-inner">
       <div class="reel-row">
-        <div class="reel-track" id="reelTrack" title="現在位置の左右を押したままにするとモーターで巻送り／巻戻しします">
+        <div class="reel-track" id="reelTrack" title="目盛りをつかんで左右に送る／中央の左右を押したままにするとモーターで巻送り・巻戻し">
           <div class="reel-marks" id="reelMarks"></div>
           <div class="reel-ptr" id="reelPtr"></div>
           <div class="reel-thumb mono" id="reelThumb"></div>
         </div>
       </div>
+      <div class="reel-ov" id="reelOv" aria-hidden="true"><div class="reel-ov-win" id="reelOvWin"></div></div>
       <div class="ctrl-row">
         <div class="nav-btns">
           <button id="prev">◂ 巻戻し</button>
@@ -62,14 +78,25 @@
 
 <div class="lamp-flash" id="lampFlash"></div>
 <div class="power" id="power">
-  <div class="power-kicker mono">OPTICAL ARCHIVE READER // MEMEX 2000</div>
-  <button id="powerBtn"><span class="bulb"></span>投影ランプ点灯</button>
-  <p class="power-note">本機の新聞・資料はすべて架空の世界のものです。<br>フィルムを送るとピントが合い、点線の語句を押すと行間が分割投影されて関連資料が差し込まれます。</p>
+  <!-- 製品カタログ風の銘板（ContextMixer 11 の採用稿） -->
+  <div class="pw-plate">
+    <div class="pw-kicker mono">OPTICAL INFORMATION ARCHIVE SYSTEM</div>
+    <h1 class="pw-name">MEMEX 2000</h1>
+    <div class="pw-kind">光学式情報記録閲覧装置</div>
+    <div class="pw-rule"></div>
+    <p class="pw-copy">情報を辿る。<br>知識をつなぐ。</p>
+    <!-- 点灯ボタンと自己診断表示は同じ場所に入れ替わる -->
+    <div class="pw-slot">
+      <button id="powerBtn"><span class="bulb"></span>投影ランプ点灯</button>
+      <ol class="pw-log mono" id="powerLog" aria-live="polite"></ol>
+    </div>
+    <div class="pw-spec mono">MODEL MX-2000 · DIGUI SPLIT PROJECTION · LAMP 24V 150W</div>
+  </div>
+  <p class="power-note">本作品の新聞・資料・利用規約はすべて架空の世界のものです。</p>
 </div>
 
 <div class="ov grain" id="grain"></div>
 <div class="ov glare" id="glare"></div>
-<div class="ov vignette"></div>
 
 <script type="module" src="js/main.js"></script>
 </body>

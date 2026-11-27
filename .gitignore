@@ -1,6 +1,8 @@
 # エージェント・ツールのローカル設定（Project Mixer が自動生成、絶対パス入り）
 .claude/
 .opencode/
+.lolipop/
+.project-mixer/
 
 # OS / エディタ
 Thumbs.db
@@ -12,3 +14,6 @@ desktop.ini
 # 一時ファイル
 *.log
 *.tmp
+
+# 公開用ビルド成果物
+dist/

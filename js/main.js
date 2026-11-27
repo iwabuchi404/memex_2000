@@ -1,17 +1,26 @@
 /* エントリポイント：起動演出・全体操作・初期状態 */
 import { $ } from './util.js';
-import { stage, reelMarks } from './dom.js';
+import { stage } from './dom.js';
 import { startFan, heavySwitchClick, toggleMute } from './audio.js';
 import { frames, curIdx, goToFrame, measureLayout, applyOpticalState, updateScrollFade, lampOn } from './reel.js';
-import { updateChrome, relayoutOpenDigs } from './dig.js';
+import { relayoutOpenDigs } from './dig.js';
+import { runBootLog } from './boot.js';
+import { hasSeenGuide, isGuideActive, openGuideReel, openArchiveReel, toggleGuideFromTopBar } from './guide.js';
 
 $('prev').addEventListener('click', () => goToFrame(curIdx - 1));
 $('next').addEventListener('click', () => goToFrame(curIdx + 1));
+$('guideBtn').addEventListener('click', toggleGuideFromTopBar);
 $('muteBtn').addEventListener('click', () => {
   $('muteBtn').textContent = toggleMute() ? '音 OFF' : '音 ON';
 });
 window.addEventListener('keydown', e => {
-  if (e.key === 'Escape'){ $('closeAll').click(); return; }
+  // 記入欄の入力中は、矢印キーなどでフィルムを送らない
+  if (e.target.closest?.('textarea, input')) return;
+  if (e.key === 'Escape'){
+    if (!$('closeAll').hidden){ $('closeAll').click(); return; }
+    if (isGuideActive() && hasSeenGuide()){ toggleGuideFromTopBar(); return; }
+    return;
+  }
   if (['ArrowRight','PageDown'].includes(e.key)){ e.preventDefault(); goToFrame(curIdx + 1); }
   if (['ArrowLeft','PageUp'].includes(e.key)){ e.preventDefault(); goToFrame(curIdx - 1); }
 });
@@ -35,20 +44,25 @@ window.addEventListener('pointermove', e => {
   glare.style.transform = `translate3d(${(-x*28).toFixed(1)}px, ${(-y*18).toFixed(1)}px, 0)`;
 });
 
-/* ---------- ランプ点灯（冷却ファン立ち上がり → 0.55秒後に「カッチ！」で内部ランプが徐々に点灯） ---------- */
+/* ---------- ランプ点灯（冷却ファン立ち上がり → 自己診断 → 「カッチ！」で内部ランプがちらつきながら点灯） ---------- */
 $('powerBtn').addEventListener('click', () => {
-  $('power').classList.add('hide');
   initGrain();
   measureLayout();
   startFan();
-  setTimeout(() => {
-    heavySwitchClick();
-    $('lampFlash').classList.add('go');
-    stage.classList.add('lit');
-    lampOn();
-    setTimeout(() => updateScrollFade(frames[0]), 260);
-  }, 550);
-});
+  // 2回目以降（案内を見た人）は自己診断を短縮
+  runBootLog({ fast: hasSeenGuide(), onDone: ignite });
+}, { once: true });
+
+function ignite(){
+  $('power').classList.add('hide');
+  heavySwitchClick();
+  $('lampFlash').classList.add('go', 'ignite');
+  stage.classList.add('lit');
+  lampOn();
+  setTimeout(() => updateScrollFade(frames[curIdx]), 260);
+  // 点火のちらつきはこの1回だけ（リール交換時の閃光には付けない）
+  setTimeout(() => $('lampFlash').classList.remove('ignite'), 1600);
+}
 
 window.addEventListener('resize', () => {
   measureLayout();
@@ -57,9 +71,5 @@ window.addEventListener('resize', () => {
   applyOpticalState();
 });
 
-$('prev').disabled = true;
-frames[0]?.classList.add('active');
-[...reelMarks.children][0]?.classList.add('on');
-measureLayout();
-updateChrome();
-applyOpticalState();
+if (hasSeenGuide()) openArchiveReel({ startIdx: 0, animate: false });
+else openGuideReel({ fromArchive: false, animate: false });

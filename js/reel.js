@@ -1,31 +1,14 @@
 /* ロールフィルム：コマ構築・物理送り・光学ピント収束・送り操作 */
-import { PAPER, DOCS } from './data.js';
-import { $, esc, metaOf, fmtTitle, shortDate, renderParagraphs } from './util.js';
+import { $, esc, metaOf, fmtTitle, shortDate, renderParagraphs, noteChip, getDoc, reduce } from './util.js';
 import { stage, strip, gate, reticle, spTop, spBot, reelTrack, reelMarks, reelThumb, reelPtr } from './dom.js';
-import { transportSound, sprocketTick, focusLockSound } from './audio.js';
+import { transportSound, sprocketTick, focusLockSound, reelSwapSound } from './audio.js';
 import { updateChrome } from './dig.js';
+import { buildTimeline, xAtPos, posAtX } from './timeline.js';
+import { markRead, isRead, isFrameDug } from './trail.js';
 
-/* ---------- フィルムコマ構築 ---------- */
-export const frames = PAPER.map((id, i) => {
-  const d = DOCS[id], el = document.createElement('div');
-  el.className = 'frame';
-  el.dataset.docId = id;
-  el.dataset.code = `REEL-2000 // FRAME ${String(i+1).padStart(2,'0')}A`;
-  el.innerHTML =
-    `<div class="meta"><span>${esc(metaOf(d))}</span><span class="yr mono">${esc(d.year || '2000')}</span></div>` +
-    `<h2>${fmtTitle(d.title)}</h2>` +
-    `<div class="body-wrap"><div class="body">${renderParagraphs(d, id)}</div><div class="body-fade"></div></div>` +
-    `<div class="foot lat"><span>CH-1 · FRAME ${String(i+1).padStart(2,'0')}</span><span>点線の語句を押すと行間を分割投影</span></div>`;
-  el.querySelector('.body').addEventListener('scroll', () => updateScrollFade(el));
-  strip.appendChild(el);
-
-  const mk = document.createElement('span');
-  mk.textContent = shortDate(d);
-  reelMarks.appendChild(mk);
-  return el;
-});
-frames[0]?.querySelector('.lk')?.classList.add('hint-lk');
-$('tot').textContent = String(PAPER.length).padStart(2,'0');
+/* ---------- フィルムコマ構築（案内リール／本編リールの切替に対応） ---------- */
+export const activeReel = [];
+export const frames = [];
 
 export function updateScrollFade(frame){
   if (!frame) return;
@@ -42,8 +25,161 @@ let motorPointerF = 0;      // ポインタがあるトラック上のフレー�
 let manualDefocus = 0;
 let afBlur = 4.6, afVel = 0, isLocked = false, lockNotifiedIdx = -1;
 let rafId = null, lastT = 0;
+let M = { step: 700, center: 0 };
+// 下部リールの時間軸（コマ位置 xs・月境界・ラベル間引き）と、目盛り要素
+let TL = { xs: [0], months: [], labeled: [true], total: 0 };
+let trackW = 1;
+const frameMarks = [];
+const reelOv = $('reelOv'), reelOvWin = $('reelOvWin');
+const narrowMq = matchMedia('(max-width:700px)');
+let lastBlurKey = '', lastStyledIdx = -1;
+let swapping = false;
+export const isSwapping = () => swapping;
 
-let M = { step: 700, center: 0, usable: 200 };
+// コマ下部の余白に敷く、マイクロフィルムの管理情報（収録番号・縮率・索引数・閲覧区分）
+const LINK_RE = /\[\[[^|\]]+\|([a-z0-9]+)\]\]/g;
+const KIND_CODE = { news: 'N', record: 'R', ad: 'C' };
+const KIND_LABEL = { news: '新聞', record: '記録資料', ad: '広告' };
+function archiveSlate(d, i){
+  const m = (d.date || '').match(/(\d{4})年(\d+)月(\d+)日/);
+  const ymd = m ? `${m[1].slice(2)}${m[2].padStart(2, '0')}${m[3].padStart(2, '0')}` : String(d.year || '0000');
+  const targets = (d.body || []).flatMap(p => [...p.matchAll(LINK_RE)].map(x => x[1]));
+  // 未収録（nx）と非公開（core の missing、例：x5）を分けて数える
+  const gone = targets.map(getDoc).filter(t => t?.kind === 'missing');
+  const sealed = gone.filter(t => t.core).length, missing = gone.length - sealed;
+  const notes = [missing && `未収録 ${missing}`, sealed && `非公開 ${sealed}`].filter(Boolean).join('・');
+  const idx = `索引 ${targets.length}` + (notes ? `（${notes}）` : '');
+  const no = `${KIND_CODE[d.kind] || 'X'}-${ymd}-${String(i + 1).padStart(2, '0')}`;
+  return `<div class="slate" aria-hidden="true">` +
+    `<div class="slate-chart"><i></i><i></i><i></i><i></i></div>` +
+    `<div class="slate-rows">` +
+      `<div><span>収録番号 <b class="mono">${esc(no)}</b></span><span>縮率 <b class="mono">1:18</b></span><span>閲覧区分 一般</span></div>` +
+      `<div><span>原資料 ${esc(KIND_LABEL[d.kind] || '資料')}</span><span>${esc(idx)}</span></div>` +
+    `</div></div>`;
+}
+
+export function loadReel(ids, {
+  startIdx = 0,
+  codePrefix = 'REEL-2000 // FRAME',
+  codeSuffix = 'A',
+  footLeft = i => `CH-1 · FRAME ${String(i + 1).padStart(2, '0')}`,
+  footRight = '点線の語句を押すと行間を分割投影',
+  isGuide = false,
+  animate = false,
+} = {}){
+  stage.classList.toggle('guide-mode', isGuide);
+  activeReel.length = 0;
+  activeReel.push(...ids);
+  frames.length = 0;
+  strip.innerHTML = '';
+  reelMarks.innerHTML = '';
+
+  ids.forEach((id, i) => {
+    const d = getDoc(id), el = document.createElement('div');
+    el.className = 'frame' + (isGuide ? ' guide-frame' : '');
+    el.dataset.docId = id;
+    el.dataset.code = `${codePrefix} ${String(i + 1).padStart(2, '0')}${codeSuffix}`;
+    const bodyHtml = d.customHtml ? d.customHtml : renderParagraphs(d, id) + archiveSlate(d, i);
+    el.innerHTML =
+      `<div class="meta"><span>${esc(metaOf(d))}</span><span class="yr mono">${esc(d.badge || d.year || '2000')}</span></div>` +
+      `<h2>${fmtTitle(d.title)}</h2>` +
+      `<div class="body-wrap"><div class="body">${bodyHtml}</div><div class="body-fade"></div></div>` +
+      `<div class="foot lat"><span>${esc(footLeft(i))}</span><span>${esc(footRight)}</span></div>`;
+    if (d.customHtml){
+      // 案内コマの段落にも番号を振り、保存済みの注釈チップを復元する
+      el.querySelectorAll('.body .para').forEach((p, pidx) => {
+        p.dataset.pidx = String(pidx);
+        p.insertAdjacentHTML('beforeend', noteChip(id, pidx));
+      });
+    }
+    el.querySelector('.body').addEventListener('scroll', () => updateScrollFade(el));
+    strip.appendChild(el);
+    frames.push(el);
+
+  });
+  // 初回のヒント点滅：すでに開いたことのある語句には付けない
+  const firstLk = isGuide ? null : frames[0]?.querySelector('.lk');
+  if (firstLk && !firstLk.classList.contains('dug')) firstLk.classList.add('hint-lk');
+
+  const clamped = Math.max(0, Math.min(ids.length - 1, startIdx));
+  curIdx = clamped; posF = clamped; targetF = clamped; velF = 0;
+  draggingReel = false; motorHolding = false; reelPtr.classList.remove('on');
+  lastBlurKey = ''; lastStyledIdx = -1; lockNotifiedIdx = -1; isLocked = false;
+
+  $('tot').textContent = String(ids.length).padStart(2, '0');
+  $('cur').textContent = String(clamped + 1).padStart(2, '0');
+  $('prev').disabled = clamped === 0;
+  $('next').disabled = clamped === ids.length - 1;
+  frames[clamped]?.classList.add('active');
+
+  measureLayout();
+  updateChrome();
+  if (animate){
+    afBlur = 3.8;
+    reticle.classList.remove('locked');
+    setFocusBadge('moving');
+    transportSound(1);
+    applyOpticalState();
+    wake();
+  } else {
+    applyOpticalState();
+  }
+  requestAnimationFrame(() => updateScrollFade(frames[clamped]));
+}
+
+/* 機械式カートリッジ入れ替え演出（シャッター閉＆巻取り退避 → 装填 → 右から送り込み＆合焦） */
+export function swapReel(ids, opts = {}){
+  if (swapping) return false;
+  if (reduce){
+    loadReel(ids, { ...opts, animate: false });
+    opts.onSettled?.();
+    return true;
+  }
+  swapping = true;
+  reelSwapSound();
+
+  // Phase 1: アパーチャシャッター閉鎖＋現フィルムを左へ高速巻取り退避
+  isLocked = false;
+  reticle.classList.remove('locked');
+  const b = $('fbadge'), t = $('ftext');
+  b.classList.remove('locked'); b.classList.add('moving');
+  t.textContent = 'LOADING REEL…';
+
+  targetF = posF - 1.5;
+  velF = -4.2;
+  afBlur = 3.6;
+  stage.classList.add('swapping-shut', 'swapping-eject');
+  wake();
+
+  // Phase 2: シャッター閉鎖中に新フィルムを装填し、右側からゲートへ送り込む
+  setTimeout(() => {
+    loadReel(ids, { ...opts, animate: false });
+    posF = curIdx + 0.72;
+    targetF = curIdx;
+    velF = -2.1;
+    afBlur = 4.4;
+    isLocked = false;
+    lockNotifiedIdx = -1;
+    b.classList.remove('locked'); b.classList.add('moving');
+    t.textContent = 'FOCUSING…';
+
+    const lf = $('lampFlash');
+    lf.classList.remove('go');
+    void lf.offsetWidth;
+    lf.classList.add('go');
+
+    stage.classList.remove('swapping-shut', 'swapping-eject');
+    applyOpticalState();
+    wake();
+
+    setTimeout(() => {
+      swapping = false;
+      opts.onSettled?.();
+    }, 460);
+  }, 320);
+  return true;
+}
+
 export function measureLayout(){
   const f0 = frames[0];
   if (!f0) return;
@@ -51,7 +187,54 @@ export function measureLayout(){
   const ml = parseFloat(st.marginLeft) || 0, mr = parseFloat(st.marginRight) || 0;
   M.step = f0.offsetWidth + ml + mr;
   M.center = (gate.clientWidth - f0.offsetWidth) / 2 - ml;
-  M.usable = Math.max(1, reelTrack.clientWidth - 44);
+  renderTimeline();
+}
+
+/* 下部リールの目盛り（月境界・コマの日付）と全体バーを描く。幅が変わるたびに組み直す */
+function renderTimeline(){
+  trackW = Math.max(1, reelTrack.clientWidth);
+  const docs = activeReel.map(getDoc);
+  TL = buildTimeline(docs, trackW, narrowMq.matches ? 92 : 183);
+
+  reelMarks.innerHTML = '';
+  frameMarks.length = 0;
+  TL.months.forEach(mo => {
+    const el = document.createElement('span');
+    el.className = 'reel-mo';
+    el.style.left = mo.x.toFixed(1) + 'px';
+    el.innerHTML = `<b>${esc(mo.label)}</b>`;
+    reelMarks.appendChild(el);
+  });
+  docs.forEach((d, i) => {
+    const el = document.createElement('span');
+    el.className = 'reel-fr' + (TL.labeled[i] ? '' : ' nolabel') + (i === curIdx ? ' on' : '');
+    el.style.left = TL.xs[i].toFixed(1) + 'px';
+    el.innerHTML = `<b>${esc(d.markLabel || shortDate(d))}</b>`;
+    reelMarks.appendChild(el);
+    frameMarks.push(el);
+  });
+
+  // 全体バー：全コマの点（いま見えている範囲は applyOpticalState で更新）
+  reelOv.querySelectorAll('i').forEach(el => el.remove());
+  const span = Math.max(1, TL.total);
+  TL.xs.forEach(x => {
+    const dot = document.createElement('i');
+    dot.style.left = (x / span * 100).toFixed(2) + '%';
+    reelOv.appendChild(dot);
+  });
+  refreshTrailMarks();
+}
+
+/* 閲覧の痕跡を目盛りと全体バーに反映（読んだコマは明るく、digui を掘ったコマには点）。案内フィルムは対象外 */
+export function refreshTrailMarks(){
+  const guide = stage.classList.contains('guide-mode');
+  const dots = reelOv.querySelectorAll('i');
+  activeReel.forEach((id, i) => {
+    const read = !guide && isRead(id), dug = !guide && isFrameDug(id);
+    frameMarks[i]?.classList.toggle('read', read);
+    frameMarks[i]?.classList.toggle('dug', dug);
+    dots[i]?.classList.toggle('read', read);
+  });
 }
 export function wake(){
   if (rafId !== null) return;
@@ -59,7 +242,7 @@ export function wake(){
   rafId = requestAnimationFrame(loop);
 }
 export function goToFrame(idx){
-  const clamped = Math.max(0, Math.min(PAPER.length - 1, idx));
+  const clamped = Math.max(0, Math.min(activeReel.length - 1, idx));
   if (clamped === targetF && Math.abs(posF - clamped) < 0.05) return;
   const dir = clamped >= posF ? 1 : -1;
   targetF = clamped;
@@ -81,7 +264,6 @@ export function pulseReticle(){
   reticle.classList.add('pulse');
 }
 
-let lastBlurKey = '', lastStyledIdx = -1;
 export function applyOpticalState(){
   const tx = M.center - posF * M.step;
   strip.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0)`;
@@ -90,10 +272,15 @@ export function applyOpticalState(){
   spTop.style.backgroundPosition = `${spOffset}px 0`;
   spBot.style.backgroundPosition = `${spOffset}px 0`;
 
-  const ratio = PAPER.length > 1 ? posF / (PAPER.length - 1) : 0;
-  reelThumb.style.left = (22 + ratio * M.usable).toFixed(1) + 'px';
+  // カーソルは中央固定。目盛り側を動かす
+  const cx = xAtPos(TL.xs, posF);
+  reelMarks.style.transform = `translate3d(${(trackW / 2 - cx).toFixed(1)}px, 0, 0)`;
+  const span = Math.max(1, TL.total);
+  const winL = Math.max(0, (cx - trackW / 2) / span), winR = Math.min(1, (cx + trackW / 2) / span);
+  reelOvWin.style.left = (winL * 100).toFixed(2) + '%';
+  reelOvWin.style.width = (Math.max(0.02, winR - winL) * 100).toFixed(2) + '%';
 
-  const nearest = Math.max(0, Math.min(PAPER.length - 1, Math.round(posF)));
+  const nearest = Math.max(0, Math.min(activeReel.length - 1, Math.round(posF)));
   if (nearest !== curIdx){
     if (frames[curIdx]){ frames[curIdx].classList.remove('active'); frames[curIdx].style.filter = ''; frames[curIdx].style.transform = ''; }
     curIdx = nearest;
@@ -101,8 +288,8 @@ export function applyOpticalState(){
     lastBlurKey = '';
     $('cur').textContent = String(curIdx + 1).padStart(2,'0');
     $('prev').disabled = curIdx === 0;
-    $('next').disabled = curIdx === PAPER.length - 1;
-    [...reelMarks.children].forEach((m, i) => m.classList.toggle('on', i === curIdx));
+    $('next').disabled = curIdx === activeReel.length - 1;
+    frameMarks.forEach((m, i) => m.classList.toggle('on', i === curIdx));
     if (motorHolding || draggingReel) sprocketTick(Math.abs(velF));
     updateChrome();
     requestAnimationFrame(() => updateScrollFade(frames[curIdx]));
@@ -121,9 +308,7 @@ export function applyOpticalState(){
   lastStyledIdx = curIdx;
 
   const manualAmt = Math.abs(manualDefocus) / 100;
-  let blurPx = 0;
-  if (!fastWinding) blurPx = Math.max(0, Math.max(0, afBlur) + manualAmt * 6.5);
-  else if (manualAmt > 0) blurPx = manualAmt * 5.0;
+  const blurPx = Math.max(0, afBlur) + manualAmt * (fastWinding ? 5.0 : 6.5);
 
   const qBlur = blurPx < 0.15 ? 0 : Math.round(blurPx * 2.5) / 2.5;
   const fscale = qBlur === 0 ? 1 : +(1 + qBlur * 0.0045).toFixed(4);
@@ -143,7 +328,8 @@ function loop(now){
   lastT = now;
 
   if (motorHolding){
-    // 表示位置(posF)の左右どちらにポインタがあるかで送り方向と速度を決める（瞬間移動しない）
+    // 中央カーソルの左右どちらにポインタがあるかで送り方向と速度を決める（瞬間移動しない・加速なし）
+    motorPointerF = posAtX(TL.xs, xAtPos(TL.xs, posF) + motorOffsetPx);
     const diff = motorPointerF - posF;
     const dead = 0.06;
     let desiredVel = 0;
@@ -154,9 +340,9 @@ function loop(now){
       desiredVel = sign * mag;
     }
     velF += (desiredVel - velF) * Math.min(1, dt * 10);
-    posF = Math.max(0, Math.min(PAPER.length - 1, posF + velF * dt));
+    posF = Math.max(0, Math.min(activeReel.length - 1, posF + velF * dt));
     targetF = Math.round(posF);
-    if ((posF === 0 && velF < 0) || (posF === PAPER.length - 1 && velF > 0)) velF = 0;
+    if ((posF === 0 && velF < 0) || (posF === activeReel.length - 1 && velF > 0)) velF = 0;
   } else if (!draggingReel){
     const diff = targetF - posF;
     const force = diff * 26;
@@ -183,6 +369,7 @@ function loop(now){
       if (!isLocked){
         isLocked = true; reticle.classList.add('locked'); setFocusBadge('locked');
         if (lockNotifiedIdx !== curIdx){ lockNotifiedIdx = curIdx; pulseReticle(); focusLockSound(); }
+        if (!stage.classList.contains('guide-mode') && markRead(activeReel[curIdx])) refreshTrailMarks();
       }
     }
   }
@@ -192,48 +379,85 @@ function loop(now){
   else rafId = requestAnimationFrame(loop);
 }
 
-/* ---------- フィルム帯（左右方向モーター送り）＆スワイプ操作 ---------- */
-function posFromTrackClientX(clientX){
+/* ---------- 下部リール：ドラッグ（目盛りをつかんで送る）／長押し（モーター送り）／タップ（近くのコマへ） ---------- */
+const HOLD_MS = 240, MOVE_PX = 5, TAP_PX = 18;
+let trackMode = null;            // 'pending' | 'drag' | 'motor'
+let trackStartX = 0, trackStartCx = 0, trackLastX = 0, holdTimer = null;
+let motorOffsetPx = 0;           // 中央カーソルからポインタまでの距離（px）
+
+const trackCenterX = () => { const r = reelTrack.getBoundingClientRect(); return r.left + r.width / 2; };
+function showMotorPointer(clientX){
   const r = reelTrack.getBoundingClientRect();
-  const ratio = Math.max(0, Math.min(1, (clientX - r.left - 22) / Math.max(1, r.width - 44)));
-  return ratio * (PAPER.length - 1);
-}
-function updateMotorPointer(clientX){
-  motorPointerF = posFromTrackClientX(clientX);
-  const ratio = PAPER.length > 1 ? motorPointerF / (PAPER.length - 1) : 0;
-  reelPtr.style.left = (22 + ratio * M.usable).toFixed(1) + 'px';
+  motorOffsetPx = clientX - (r.left + r.width / 2);
+  reelPtr.style.left = (clientX - r.left).toFixed(1) + 'px';
   reelPtr.classList.add('on');
 }
-reelTrack.addEventListener('pointerdown', e => {
+function startMotor(clientX){
+  trackMode = 'motor';
   motorHolding = true;
-  reelTrack.setPointerCapture(e.pointerId);
-  updateMotorPointer(e.clientX);
-  const dir = motorPointerF >= posF ? 1 : -1;
-  if (Math.abs(motorPointerF - posF) > 0.06) transportSound(dir);
+  showMotorPointer(clientX);
+  if (Math.abs(motorOffsetPx) > 8) transportSound(motorOffsetPx > 0 ? 1 : -1);
   lockNotifiedIdx = -1;
   wake();
+}
+reelTrack.addEventListener('pointerdown', e => {
+  reelTrack.setPointerCapture(e.pointerId);
+  trackMode = 'pending';
+  trackStartX = trackLastX = e.clientX;
+  trackStartCx = xAtPos(TL.xs, posF);
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => { if (trackMode === 'pending') startMotor(trackLastX); }, HOLD_MS);
 });
 reelTrack.addEventListener('pointermove', e => {
-  if (!motorHolding) return;
-  updateMotorPointer(e.clientX);
-  wake();
+  if (!trackMode) return;
+  trackLastX = e.clientX;
+  if (trackMode === 'pending' && Math.abs(e.clientX - trackStartX) > MOVE_PX){
+    clearTimeout(holdTimer);
+    trackMode = 'drag';
+    draggingReel = true;
+    lockNotifiedIdx = -1;
+  }
+  if (trackMode === 'drag'){
+    // 目盛りをつかんで動かす：左へ引く＝先へ進む
+    const nextPos = posAtX(TL.xs, trackStartCx - (e.clientX - trackStartX));
+    velF = (nextPos - posF) * 0.7; posF = nextPos; targetF = Math.round(posF);
+    wake();
+  } else if (trackMode === 'motor'){
+    showMotorPointer(e.clientX);
+    wake();
+  }
 });
+function endTrack(e, cancelled){
+  clearTimeout(holdTimer);
+  const mode = trackMode;
+  trackMode = null;
+  if (mode === 'motor') endMotorHold();
+  else if (mode === 'drag') endReelDrag();
+  else if (mode === 'pending' && !cancelled){
+    // タップ：押した位置に最も近いコマへ（近くにコマがなければ何もしない）
+    const x = xAtPos(TL.xs, posF) + (e.clientX - trackCenterX());
+    let best = -1, bestD = TAP_PX;
+    TL.xs.forEach((fx, i) => { const dd = Math.abs(fx - x); if (dd < bestD){ bestD = dd; best = i; } });
+    if (best >= 0) goToFrame(best);
+  }
+}
+reelTrack.addEventListener('pointerup', e => endTrack(e, false));
+reelTrack.addEventListener('pointercancel', e => endTrack(e, true));
+
 function endMotorHold(){
   if (!motorHolding) return;
   motorHolding = false;
   reelPtr.classList.remove('on');
   // 離したときの勢いで最寄りコマへ着地
-  targetF = Math.max(0, Math.min(PAPER.length - 1, Math.round(posF + velF * 0.14)));
+  targetF = Math.max(0, Math.min(activeReel.length - 1, Math.round(posF + velF * 0.14)));
   afBlur = Math.max(afBlur, 2.8);
   wake();
 }
-reelTrack.addEventListener('pointerup', endMotorHold);
-reelTrack.addEventListener('pointercancel', endMotorHold);
 
 function endReelDrag(){
   if (!draggingReel) return;
   draggingReel = false;
-  targetF = Math.max(0, Math.min(PAPER.length - 1, Math.round(posF + velF * 2.0)));
+  targetF = Math.max(0, Math.min(activeReel.length - 1, Math.round(posF + velF * 2.0)));
   afBlur = Math.max(afBlur, 3.0); wake();
 }
 
@@ -249,8 +473,10 @@ gate.addEventListener('touchmove', e => {
     swipeMode = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'reel' : 'scroll';
   }
   if (swipeMode === 'reel'){
+    // 本文を選択中（選択範囲の端をつまんでいる）はフィルムを送らない
+    if (document.getSelection()?.toString()) return;
     draggingReel = true;
-    const nextPos = Math.max(0, Math.min(PAPER.length - 1, swipeBasePos - dx / M.step));
+    const nextPos = Math.max(0, Math.min(activeReel.length - 1, swipeBasePos - dx / M.step));
     velF = (nextPos - posF) * 0.7; posF = nextPos; targetF = Math.round(posF); lockNotifiedIdx = -1; wake();
   }
 }, {passive:true});
@@ -265,7 +491,7 @@ gate.addEventListener('wheel', e => {
   if (!horiz && !e.shiftKey) return;
   e.preventDefault();
   const delta = (horiz ? e.deltaX : e.deltaY) / M.step;
-  posF = Math.max(0, Math.min(PAPER.length - 1, posF + delta));
+  posF = Math.max(0, Math.min(activeReel.length - 1, posF + delta));
   velF = delta * 0.6; targetF = Math.round(posF); draggingReel = true; lockNotifiedIdx = -1; wake();
   clearTimeout(wheelTimer);
   wheelTimer = setTimeout(() => { draggingReel = false; targetF = Math.round(posF); afBlur = 2.8; wake(); }, 110);
