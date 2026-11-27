@@ -1,0 +1,14 @@
+# エージェント・ツールのローカル設定（Project Mixer が自動生成、絶対パス入り）
+.claude/
+.opencode/
+
+# OS / エディタ
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# 一時ファイル
+*.log
+*.tmp

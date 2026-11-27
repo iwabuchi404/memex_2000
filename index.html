@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>光学資料閲覧機 — ロールフィルム試作</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDGothic&family=Noto+Serif+JP:wght@700&family=Rajdhani:wght@600&family=Share+Tech+Mono&display=swap">
+<style>
+/* VOICE: 1945年分岐の光学式マイクロフィルム閲覧機（Memex型・分割投影方式）。
+   IDEA: ロールフィルムを連続送りし、止まると光学レンズのピントが収束する。
+         語句を押すと原資料が上下に分割投影され、開いた光学スリットに別光路の資料が位置合わせ＋合焦して差し込まれる（digui）。 */
+:root{
+  --bg:#080502; --dim:#986736; --mid:#dca059; --bright:#ffd296; --hot:#fff0d4;
+  --edge:rgba(220,160,89,0.38);
+  --fw:clamp(540px,56vw,760px); --fh:min(760px,calc(100vh - 210px));
+}
+*{box-sizing:border-box;margin:0;padding:0;min-width:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#050302;color:var(--mid);
+  font-family:'BIZ UDGothic','Share Tech Mono',sans-serif;touch-action:pan-y}
+.lat{font-family:'Rajdhani','Share Tech Mono',sans-serif;font-weight:600;letter-spacing:.12em}
+.mono{font-family:'Share Tech Mono',monospace}
+.nw{display:inline-block;white-space:nowrap}
+
+/* 閲覧機全体：上下の操作盤と中央の投影窓を密着させ、余白のグラデーション空間をなくす */
+.stage{position:fixed;inset:0;overflow:hidden;display:flex;flex-direction:column;
+  background:#0a0603;
+  opacity:0;filter:brightness(.05);transition:opacity 1.45s cubic-bezier(.22,.6,.28,1),filter 1.75s cubic-bezier(.18,.55,.22,1)}
+.stage.lit{opacity:1;filter:brightness(1)}
+
+/* ランプ点火時の中心光バースト（カッチ音と同時にじわっと灯る） */
+.lamp-flash{position:fixed;inset:0;z-index:48;pointer-events:none;opacity:0;
+  background:radial-gradient(circle at 50% 47%, rgba(255,220,165,.52) 0%, rgba(255,165,75,.16) 36%, transparent 70%)}
+.lamp-flash.go{animation:lampBloom 1.55s cubic-bezier(.2,.72,.28,1) both}
+@keyframes lampBloom{
+  0%{opacity:0;transform:scale(.22)}
+  18%{opacity:.78;transform:scale(.92)}
+  100%{opacity:0;transform:scale(1.38)}
+}
+
+/* 光学ゲート（上下の機器ベゼルに挟まれた投影チャンバー。画面全幅で左右コマが見える） */
+.gate-wrap{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
+  background:
+    repeating-linear-gradient(0deg, rgba(255,210,150,.018) 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse 62% 86% at 50% 50%, #261608 0%, #120a04 62%, #080402 100%)}
+/* 左右端の光学減光マスク（筐体内部へ消えていく暗がり） */
+.gate-wrap::before,.gate-wrap::after{content:'';position:absolute;top:0;bottom:0;width:min(130px,12vw);z-index:11;pointer-events:none}
+.gate-wrap::before{left:0;background:linear-gradient(90deg, rgba(5,3,1,.92), transparent)}
+.gate-wrap::after{right:0;background:linear-gradient(270deg, rgba(5,3,1,.92), transparent)}
+
+.gate{position:relative;width:100vw;height:100%;overflow:hidden;
+  border-top:1px solid rgba(255,210,150,.24);border-bottom:1px solid rgba(255,210,150,.24)}
+/* 投影窓の上下縁に刻まれた光学スケール目盛り */
+.ruler{position:absolute;left:0;right:0;height:10px;z-index:13;pointer-events:none;opacity:.38;
+  background:repeating-linear-gradient(90deg,
+    rgba(255,210,150,.55) 0 1px, transparent 1px 12px,
+    rgba(255,210,150,.25) 12px 13px, transparent 13px 24px,
+    rgba(255,210,150,.25) 24px 25px, transparent 25px 36px,
+    rgba(255,210,150,.25) 36px 37px, transparent 37px 48px)}
+.ruler.top{top:0}
+.ruler.bot{bottom:0}
+
+/* 光学ゲートの四隅レチクル（画面縦幅が変わっても常に中央コマを均等9px外周で囲む） */
+.reticle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:calc(var(--fw) + 18px);height:calc(min(100% - 84px, 760px) + 18px);
+  pointer-events:none;z-index:12;
+  border:1px solid rgba(255,210,150,.18);transition:border-color .24s,box-shadow .24s}
+.reticle::before,.reticle::after{content:'';position:absolute;width:18px;height:18px;transition:border-color .24s}
+.reticle::before{top:-1px;left:-1px;border-top:2px solid rgba(255,210,150,.55);border-left:2px solid rgba(255,210,150,.55)}
+.reticle::after{bottom:-1px;right:-1px;border-bottom:2px solid rgba(255,210,150,.55);border-right:2px solid rgba(255,210,150,.55)}
+.reticle.locked{border-color:rgba(255,224,178,.44);box-shadow:0 0 32px rgba(255,191,114,.12)}
+.reticle.locked::before,.reticle.locked::after{border-color:var(--hot)}
+.reticle.pulse{animation:lockPulse .42s ease-out}
+@keyframes lockPulse{
+  0%{box-shadow:0 0 0 0 rgba(255,224,178,.48),inset 0 0 26px rgba(255,210,150,.2)}
+  100%{box-shadow:0 0 32px rgba(255,191,114,.1),inset 0 0 0 rgba(255,210,150,0)}
+}
+
+/* フィルム帯 */
+.strip{position:absolute;top:0;left:0;height:100%;display:flex;align-items:center;will-change:transform}
+.sprockets{position:absolute;left:0;right:0;height:18px;z-index:8;pointer-events:none;
+  background:repeating-linear-gradient(90deg,transparent 0 14px,rgba(0,0,0,.82) 14px 28px,transparent 28px 44px)}
+.sprockets.top{top:10px;border-bottom:1px solid rgba(255,210,150,.15)}
+.sprockets.bot{bottom:10px;border-top:1px solid rgba(255,210,150,.15)}
+
+/* 各フィルムコマ（メインエリア外の前後コマは光学的にボケて暗く落ちる） */
+.frame{flex:none;width:var(--fw);height:min(calc(100% - 84px), 760px);margin:0 22px;position:relative;
+  padding:1.5em 1.9em 1.05em;display:flex;flex-direction:column;gap:.75em;
+  background:linear-gradient(180deg, rgba(48,29,12,.92), rgba(30,18,7,.94) 55%, rgba(24,14,6,.96));
+  border:1px solid rgba(255,210,150,.3);
+  box-shadow:inset 0 0 42px rgba(0,0,0,.44),0 0 36px rgba(0,0,0,.55);
+  opacity:.42;filter:blur(2.6px) brightness(.8);
+  transition:opacity .28s ease;
+  contain:layout style;will-change:transform,filter}
+.frame.active{opacity:1;filter:none}
+.frame:not(.active){pointer-events:none}
+.frame::before{content:attr(data-code);position:absolute;top:-22px;left:2px;
+  font-family:'Share Tech Mono',monospace;font-size:10px;letter-spacing:.14em;color:rgba(255,210,150,.48)}
+.frame::after{content:'';position:absolute;top:-18px;right:2px;width:54px;height:6px;opacity:.45;
+  background:repeating-linear-gradient(90deg, var(--bright) 0 3px, transparent 3px 6px, var(--bright) 6px 12px, transparent 12px 16px)}
+
+.meta{font-size:12.5px;color:var(--dim);letter-spacing:.06em;border-bottom:1px solid rgba(220,160,89,.26);
+  padding-bottom:.48em;display:flex;justify-content:space-between;align-items:center;gap:.5em}
+.meta .yr{color:var(--bright);font-size:11.5px;border:1px solid rgba(255,210,150,.35);padding:1px 7px}
+
+h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,26px);line-height:1.45;
+  color:var(--bright);text-shadow:0 0 5px rgba(255,215,150,.28)}
+
+.body-wrap{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.body{flex:1;overflow-y:auto;font-size:clamp(14.5px,1.28vw,17px);line-height:1.95;letter-spacing:.03em;
+  padding-right:.55em;padding-bottom:1.2em;scrollbar-width:thin;scrollbar-color:var(--dim) transparent;
+  scroll-behavior:smooth;transition:opacity .12s linear}
+.stage.winding .body{opacity:.4}
+.body-fade{position:absolute;left:0;right:8px;bottom:0;height:26px;pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(24,14,6,.96));opacity:0;transition:opacity .25s}
+.body-wrap.more .body-fade{opacity:1}
+
+.para{position:relative;transition:opacity .22s ease}
+.para+.para{margin-top:.8em}
+.frame > .body-wrap > .body > .para{text-indent:1em}
+
+/* リンク語（掘れる語） */
+.lk{color:var(--hot);background:rgba(255,210,150,.09);border-bottom:1px dashed var(--bright);
+  cursor:pointer;outline:none;transition:background .18s,border-color .18s,box-shadow .18s;
+  padding:.08em .16em;border-radius:1px;-webkit-tap-highlight-color:rgba(255,210,150,.28)}
+.lk:hover,.lk:focus-visible{background:rgba(255,210,150,.24);border-bottom-style:solid}
+.lk.open{background:rgba(255,210,150,.3);border-bottom:1px solid var(--hot);box-shadow:0 0 10px rgba(255,210,150,.22)}
+.lk.dug:not(.open){background:transparent;border-bottom:1px solid rgba(220,160,89,.55);color:var(--bright)}
+.lk.dug:not(.open)::after{content:attr(data-yr);font-family:'Share Tech Mono',monospace;font-size:.72em;
+  color:var(--dim);border:1px solid rgba(220,160,89,.4);padding:0 3px;margin-left:3px;vertical-align:.08em;line-height:1}
+/* 初回のみ最初の語句をかすかに呼吸させて「押せる」と知らせる */
+.stage.virgin .frame[data-doc-id="a1"] .lk[data-to="k1"]{animation:hintPulse 2.4s ease-in-out infinite}
+@keyframes hintPulse{
+  0%,100%{box-shadow:0 0 0 0 rgba(255,210,150,0)}
+  50%{box-shadow:0 0 12px 1px rgba(255,210,150,.38);background:rgba(255,210,150,.2)}
+}
+
+.mchip{display:inline-flex;align-items:center;gap:3px;font-family:'Share Tech Mono','BIZ UDGothic',sans-serif;
+  font-size:.74em;line-height:1.3;color:var(--bright);background:rgba(255,210,150,.1);
+  border:1px dashed rgba(255,210,150,.55);padding:1px 6px;margin-left:.45em;vertical-align:.08em;
+  cursor:pointer;text-indent:0;user-select:none;transition:all .18s}
+.mchip:hover,.mchip.open{background:rgba(255,210,150,.24);border-style:solid}
+.mchip::before{content:'▍';font-size:.85em;animation:blink 1.2s steps(1) infinite}
+.mchip.dug:not(.open){color:var(--dim);border-color:rgba(220,160,89,.4);background:transparent}
+.mchip.dug:not(.open)::before{animation:none;content:'·'}
+@keyframes blink{50%{opacity:0}}
+.rd{background:var(--mid);color:transparent;border-radius:1px;letter-spacing:-.05em;user-select:none}
+
+/* ---------- 分割投影方式 digui：原資料のスリットに別光路を差し込む ---------- */
+.dig{display:block;position:relative;text-indent:0;margin:.6em 0 .72em;
+  border-top:1px solid rgba(255,218,160,.62);border-bottom:1px solid rgba(255,218,160,.52);
+  border-left:2px solid var(--bright);border-right:1px solid rgba(220,160,89,.24);
+  background:linear-gradient(180deg, rgba(22,13,5,.95), rgba(11,6,2,.94) 50%, rgba(16,9,4,.95));
+  box-shadow:inset 0 10px 20px rgba(0,0,0,.62),inset 0 -8px 16px rgba(0,0,0,.5),0 0 20px rgba(255,191,114,.08);
+  transform-origin:top center;animation:optSplitIn .38s cubic-bezier(.16,.88,.26,1) both}
+
+/* 分割投影の「位置ズレ補正＋光学ピント収束＋スリット透過光」 */
+@keyframes optSplitIn{
+  0%{opacity:0;filter:blur(3.6px) brightness(1.38);transform:translate3d(7px,-3px,0) scaleY(.92)}
+  48%{opacity:1;filter:blur(.9px) brightness(1.12);transform:translate3d(-1.5px,0,0) scaleY(1.005)}
+  100%{opacity:1;filter:blur(0) brightness(1);transform:none}
+}
+.dig.closing{animation:optSplitOut .18s ease-in forwards;pointer-events:none}
+@keyframes optSplitOut{
+  to{opacity:0;filter:blur(2.2px) brightness(1.2);transform:translate3d(-4px,-2px,0) scaleY(.92)}
+}
+
+/* クリックした単語のX座標を指す光学プリズムノッチ */
+.dig::before{content:'';position:absolute;top:-6px;left:var(--stem-x,24px);width:9px;height:9px;
+  background:#281709;border-top:1px solid var(--hot);border-left:1px solid var(--hot);
+  transform:translateX(-50%) rotate(45deg);pointer-events:none}
+/* 上端スリットを走る一瞬の透過光ライン */
+.dig::after{content:'';position:absolute;top:-1px;left:0;right:0;height:1px;pointer-events:none;
+  background:linear-gradient(90deg, transparent, var(--hot) 50%, transparent);
+  animation:slitFlash .45s ease-out both}
+@keyframes slitFlash{0%{opacity:1}100%{opacity:0}}
+
+/* 光学チャネルごとの色味・深さ差別化（多階層でも迷わない） */
+.dig[data-depth="2"]{margin-left:8px;border-left-color:#e8c488;border-top-color:rgba(232,196,136,.58);
+  background:linear-gradient(180deg, rgba(16,11,5,.96), rgba(8,5,2,.96))}
+.dig[data-depth="3"]{margin-left:8px;border-left-color:var(--hot);border-top-color:rgba(255,240,212,.62);
+  background:linear-gradient(180deg, rgba(12,7,3,.97), rgba(5,3,1,.98))}
+.dig[data-depth="4"]{margin-left:8px;border-left-color:#fff5e0;
+  background:linear-gradient(180deg, rgba(9,5,2,.98), rgba(3,2,0,.99))}
+.dig.missing{border-left-color:var(--dim);border-top-color:rgba(152,103,54,.45);background:rgba(12,7,3,.75)}
+.dig.core{border-top-color:var(--hot);border-bottom-color:rgba(255,224,178,.58);border-left-color:var(--hot);
+  box-shadow:inset 0 10px 22px rgba(0,0,0,.72),0 0 22px rgba(255,210,150,.15)}
+.dig.memo-dig{border-top-style:dashed;border-bottom-style:dashed;border-left:2px solid var(--bright);background:rgba(24,14,6,.94)}
+
+/* 子チャネルが開いている親の非アクティブ段落をそっと落とす（視線誘導） */
+.dig.has-child > .dig-body > .para:not(.active-branch){opacity:.46}
+.dig.has-child > .dig-body > .para:not(.active-branch):hover{opacity:.95}
+
+.dig-head{display:flex;align-items:center;gap:.45em;padding:.34em .48em .34em .62em;
+  background:rgba(220,160,89,.13);border-bottom:1px solid rgba(220,160,89,.2);user-select:none}
+.dig-ch{font-size:9.5px;color:var(--dim);border:1px solid rgba(220,160,89,.35);padding:0 4px;line-height:1.5;flex:none}
+.dig-yr{font-size:10.5px;color:var(--bg);background:var(--mid);padding:0 5px;line-height:1.5;flex:none;letter-spacing:.06em}
+.dig.core .dig-yr{background:var(--hot)}
+.dig.missing .dig-yr{background:var(--dim)}
+.dig.memo-dig .dig-yr{background:transparent;color:var(--bright);border:1px solid rgba(255,210,150,.5)}
+.dig-title{font-size:12px;color:var(--bright);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.dig-close{min-height:24px;padding:0 .55em;font-size:12px;border:1px solid rgba(220,160,89,.32);
+  color:var(--dim);background:transparent;cursor:pointer;flex:none}
+.dig-close:hover{color:var(--hot);border-color:var(--hot)}
+.dig-body{padding:.68em .82em .72em;font-size:.94em;line-height:1.88}
+.dig-meta{font-size:11px;color:var(--dim);margin-bottom:.28em;letter-spacing:.04em}
+.dig-h{font-family:'Noto Serif JP',serif;font-size:clamp(14.5px,1.85vw,16.5px);color:var(--bright);
+  font-weight:700;margin-bottom:.42em;line-height:1.45}
+.dig.ad .dig-h{text-align:center}
+.dig.missing .dig-h{font-family:'BIZ UDGothic',sans-serif;color:var(--dim);font-weight:400;font-size:13.5px}
+.dig-body .para{text-indent:0}
+.dig-foot{margin-top:.52em;padding-top:.3em;border-top:1px dotted rgba(220,160,89,.2);
+  font-size:10px;color:var(--dim);display:flex;justify-content:space-between;align-items:center}
+.mtxt{padding:.6em .85em .7em;font-size:13.5px;line-height:1.8;color:var(--hot);white-space:pre-wrap}
+.mtxt.typing::after{content:'▍';animation:blink 1s steps(1) infinite;margin-left:.1em}
+
+.foot{font-size:11px;color:var(--dim);display:flex;justify-content:space-between;align-items:center;
+  border-top:1px solid rgba(220,160,89,.18);padding-top:.4em}
+
+/* 上部機器ベゼル（投影窓の直上に密着） */
+.top{position:relative;flex:none;z-index:30;display:flex;justify-content:space-between;align-items:center;
+  gap:.7em;padding:9px 18px;font-size:11px;color:var(--dim);
+  background:
+    repeating-linear-gradient(90deg, rgba(255,210,150,.025) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, #160e07, #0d0804);
+  border-bottom:1px solid rgba(220,160,89,.26);
+  box-shadow:inset 0 -1px 0 rgba(0,0,0,.85)}
+.spec{font-size:10px;letter-spacing:.12em;color:rgba(220,160,89,.52);border-right:1px solid rgba(220,160,89,.24);
+  padding-right:.7em;flex:none}
+.status-l{display:flex;align-items:center;gap:.55em;overflow:hidden;min-width:0;flex:1}
+.fbadge{display:inline-flex;align-items:center;gap:5px;border:1px solid rgba(220,160,89,.35);
+  padding:2px 7px;font-size:10px;letter-spacing:.09em;color:var(--dim);flex:none;transition:all .2s}
+.fbadge i{width:6px;height:6px;border-radius:50%;background:var(--dim);transition:all .2s}
+.fbadge.locked{color:var(--hot);border-color:rgba(255,210,150,.6)}
+.fbadge.locked i{background:#ffd296;box-shadow:0 0 8px #ffd296}
+.fbadge.moving{color:#ffb35c;border-color:rgba(255,179,92,.45)}
+.fbadge.moving i{background:#ff7b29;box-shadow:0 0 6px #ff7b29}
+.crumb{display:flex;align-items:center;gap:.25em;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+.crumb::-webkit-scrollbar{display:none}
+.crumb button{font-family:'BIZ UDGothic',sans-serif;font-size:11px;color:var(--dim);background:transparent;
+  border:0;padding:2px 4px;cursor:pointer;white-space:nowrap}
+.crumb button:hover{color:var(--hot);text-decoration:underline}
+.crumb button:last-child{color:var(--bright)}
+.crumb .sep{opacity:.45;font-size:10px}
+.top-r{display:flex;align-items:center;gap:.4em;flex:none}
+.top-r a,.top-r button{font-size:11px;color:var(--dim);text-decoration:none;border:1px solid rgba(220,160,89,.32);
+  padding:2px 7px;min-height:26px;display:inline-flex;align-items:center;background:rgba(12,7,3,.75);cursor:pointer}
+.top-r a:hover,.top-r button:hover{color:var(--bright);border-color:var(--bright)}
+
+/* 下部操作盤（投影窓の直下に密着した機器コンソール） */
+.deck{position:relative;flex:none;z-index:30;width:100%;padding:10px 18px 12px;
+  display:flex;flex-direction:column;gap:7px;align-items:center;
+  background:
+    repeating-linear-gradient(90deg, rgba(255,210,150,.022) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, #0d0804, #170f08);
+  border-top:1px solid rgba(220,160,89,.28);
+  box-shadow:inset 0 1px 0 rgba(255,210,150,.08)}
+.deck-inner{width:min(960px,100%);display:flex;flex-direction:column;gap:7px}
+.reel-row{width:100%;display:flex;align-items:center;gap:8px}
+.reel-track{position:relative;flex:1;height:38px;border:1px solid rgba(220,160,89,.38);
+  background:rgba(10,6,2,.88);cursor:ew-resize;display:flex;align-items:center;padding:0 10px;
+  touch-action:none;user-select:none;overflow:hidden}
+.reel-marks{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:flex-end;
+  padding:0 14px 4px;pointer-events:none}
+.reel-marks span{font-family:'Share Tech Mono',monospace;font-size:9px;color:rgba(220,160,89,.42);
+  display:flex;flex-direction:column;align-items:center;gap:2px}
+.reel-marks span::before{content:'';width:1px;height:7px;background:rgba(220,160,89,.36)}
+.reel-marks span.on{color:var(--hot)}
+.reel-marks span.on::before{height:11px;background:var(--hot)}
+.reel-thumb{position:absolute;top:2px;bottom:2px;width:44px;transform:translateX(-50%);
+  border:1px solid var(--bright);background:rgba(255,210,150,.14);
+  box-shadow:0 0 12px rgba(255,191,114,.18);pointer-events:none;
+  display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--hot)}
+.reel-thumb::after{content:'';position:absolute;left:50%;top:3px;bottom:3px;width:1px;background:var(--hot);opacity:.75}
+.reel-ptr{position:absolute;top:4px;bottom:4px;width:2px;transform:translateX(-50%);
+  background:rgba(255,224,178,.55);box-shadow:0 0 8px rgba(255,210,150,.45);
+  pointer-events:none;opacity:0;transition:opacity .12s}
+.reel-ptr.on{opacity:1}
+
+.ctrl-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.nav-btns{display:flex;align-items:center;gap:6px}
+.deck button{font-family:'BIZ UDGothic',sans-serif;font-size:12.5px;color:var(--mid);background:rgba(12,7,3,.82);
+  border:1px solid var(--edge);padding:.42em .9em;min-height:36px;cursor:pointer;transition:all .18s}
+.deck button:hover:not(:disabled){color:var(--bright);border-color:var(--bright);background:rgba(220,160,89,.12)}
+.deck button:disabled{opacity:.3;cursor:default}
+.deck button[hidden]{display:none}
+.counter{font-size:11.5px;color:var(--dim);min-width:4.2em;text-align:center}
+.counter b{color:var(--bright);font-weight:400}
+
+.focus-ctl{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--dim);
+  border:1px solid rgba(220,160,89,.28);padding:3px 9px;background:rgba(10,6,2,.78);min-height:36px}
+.focus-ctl input[type=range]{width:92px;accent-color:#ffd296;cursor:ew-resize}
+.focus-ctl .auto-btn{min-height:24px;padding:0 7px;font-size:10.5px;border-color:rgba(220,160,89,.35)}
+
+/* 光学オーバーレイ（事前生成粒子・すりガラス反射・周辺減光） */
+.ov{position:fixed;inset:0;pointer-events:none}
+.grain{z-index:40;inset:-64px;opacity:.05;mix-blend-mode:screen;background-repeat:repeat;
+  animation:grainShift .55s steps(4) infinite}
+@keyframes grainShift{
+  0%{transform:translate3d(0,0,0)}
+  25%{transform:translate3d(-18px,12px,0)}
+  50%{transform:translate3d(14px,-16px,0)}
+  75%{transform:translate3d(-10px,-8px,0)}
+  100%{transform:translate3d(0,0,0)}
+}
+.glare{z-index:41;inset:-10%;background:radial-gradient(ellipse 46% 36% at 30% 20%,rgba(255,240,210,.085),transparent 70%)}
+.vignette{z-index:42;box-shadow:inset 0 0 150px 55px rgba(0,0,0,.84),inset 0 0 8px 1px rgba(255,210,150,.08)}
+
+/* ランプ点灯起動画面 */
+.power{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:1.1em;background:#050302;transition:opacity .5s ease}
+.power.hide{opacity:0;pointer-events:none}
+.power-kicker{font-size:11px;letter-spacing:.2em;color:var(--dim);opacity:.78}
+#powerBtn{display:flex;align-items:center;gap:.75em;color:var(--bright);background:rgba(16,9,4,.92);
+  border:1px solid rgba(220,160,89,.65);padding:.95em 2.1em;font-size:15px;cursor:pointer;transition:all .2s}
+#powerBtn:hover{border-color:var(--hot);box-shadow:0 0 26px rgba(255,191,114,.22)}
+.bulb{width:8px;height:8px;border-radius:50%;background:#6b310a;box-shadow:0 0 5px #ff8a2b;animation:bulb 2.4s ease-in-out infinite}
+@keyframes bulb{50%{box-shadow:0 0 12px #ffaa44;background:#cc6a18}}
+.power-note{max-width:min(420px,84vw);font-size:12px;line-height:1.85;color:var(--dim);text-align:center}
+
+@media (max-width:700px){
+  :root{--fw:90vw}
+  .top{padding:7px 10px;font-size:10px}
+  .spec{display:none}
+  .frame{padding:1.05em 1.0em .85em;margin:0 14px;height:calc(100% - 76px)}
+  .reticle{width:calc(var(--fw) + 12px);height:calc(100% - 64px)}
+  h2{font-size:18px}
+  .body{font-size:14px}
+  .fbadge{padding:2px 5px;font-size:9.5px}
+  .dig[data-depth="2"],.dig[data-depth="3"],.dig[data-depth="4"]{margin-left:4px}
+  .deck{padding:7px 10px 9px;gap:6px}
+  .reel-track{height:34px}
+  .focus-ctl input[type=range]{width:62px}
+  .deck button{padding:.38em .72em;font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  .dig,.lamp-flash,.grain{animation:none}.stage{transition:opacity .3s}
+}
+</style>
+</head>
+<body>
+
+<div class="stage virgin" id="stage">
+  <div class="top">
+    <div class="status-l">
+      <span class="spec mono">MEMEX-2000 // f35mm 1:2.8</span>
+      <span class="fbadge mono" id="fbadge"><i></i><span id="ftext">STANDBY</span></span>
+      <div class="crumb" id="crumb"></div>
+    </div>
+    <div class="top-r">
+      <button id="muteBtn">音 ON</button>
+      <a href="../" title="Z軸＋digui版">Z軸版</a>
+      <a href="../orig/" title="現行のモーダル版">現行版</a>
+    </div>
+  </div>
+
+  <div class="gate-wrap">
+    <div class="gate" id="gate">
+      <div class="ruler top"></div>
+      <div class="sprockets top" id="spTop"></div>
+      <div class="reticle" id="reticle"></div>
+      <div class="strip" id="strip"></div>
+      <div class="sprockets bot" id="spBot"></div>
+      <div class="ruler bot"></div>
+    </div>
+  </div>
+
+  <div class="deck">
+    <div class="deck-inner">
+      <div class="reel-row">
+        <div class="reel-track" id="reelTrack" title="現在位置の左右を押したままにするとモーターで巻送り／巻戻しします">
+          <div class="reel-marks" id="reelMarks"></div>
+          <div class="reel-ptr" id="reelPtr"></div>
+          <div class="reel-thumb mono" id="reelThumb"></div>
+        </div>
+      </div>
+      <div class="ctrl-row">
+        <div class="nav-btns">
+          <button id="prev">◂ 巻戻し</button>
+          <div class="counter mono"><b id="cur">01</b> / <span id="tot">--</span></div>
+          <button id="next">巻送り ▸</button>
+          <button id="closeAll" hidden>分割投影を閉じる</button>
+        </div>
+        <div class="focus-ctl mono" title="ピントを手動でずらして光学ボケを体感できます">
+          <span>FOCUS</span>
+          <input type="range" id="focusRange" min="-100" max="100" value="0">
+          <button type="button" class="auto-btn" id="autoFocus">AF</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="lamp-flash" id="lampFlash"></div>
+<div class="power" id="power">
+  <div class="power-kicker mono">OPTICAL ARCHIVE READER // REEL-2000</div>
+  <button id="powerBtn"><span class="bulb"></span>投影ランプ点灯</button>
+  <p class="power-note">本端末の新聞・資料はすべて架空の世界のものです。<br>フィルムを送るとピントが合い、点線の語句を押すと行間が分割投影されて関連資料が差し込まれます。</p>
+</div>
+
+<div class="ov grain" id="grain"></div>
+<div class="ov glare" id="glare"></div>
+<div class="ov vignette"></div>
+
+<script src="data.js"></script>
+<script>
+{
+const DOCS = window.DOCS, PAPER = window.PAPER;
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LINK = /\[\[([^|\]]+)\|([a-z0-9]+)\]\]/g;
+const fmt = s => esc(s).replace(/&lt;br&gt;/g,'<br>')
+  .replace(LINK, (m,w,id) => `<span class="lk" data-to="${id}" data-word="${esc(w)}" data-yr="${esc(DOCS[id]?.year || '----')}" tabindex="0" role="button" aria-expanded="false">${w}</span>`)
+  .replace(/■+/g, m => `<span class="rd">${m}</span>`);
+const fmtTitle = t => t.split('　').map(seg => `<span class="nw">${esc(seg)}</span>`).join('　');
+const metaOf = d => [d.src,d.date,d.sec].filter(Boolean).join('　');
+const shortDate = d => {
+  const m = (d.date || '').match(/(\d+)月(\d+)日/);
+  return m ? `${m[1]}/${m[2]}` : d.year || '--';
+};
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const CORE_IDS = new Set(['e1','e2','e3','x5']);
+
+/* ---------- 効果音（ランプ点灯・光学合焦・分割投影プリズム） ---------- */
+let muted = false, audioCtx = null;
+let noiseBuf = null, fanGain = null;
+function ac(){
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+function getNoiseBuf(c){
+  if (noiseBuf && noiseBuf.sampleRate === c.sampleRate) return noiseBuf;
+  const len = c.sampleRate * 2;
+  noiseBuf = c.createBuffer(1, len, c.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return noiseBuf;
+}
+/* 機械的なクリック／衝突音（電子音を使わずフィルタ済みノイズ＋短い筐体衝撃で作る） */
+function mechClick(c, when, freq, q, dur, vol, thudFreq, thudVol){
+  const n = c.createBufferSource();
+  n.buffer = getNoiseBuf(c);
+  const bp = c.createBiquadFilter();
+  bp.type = 'bandpass'; bp.frequency.setValueAtTime(freq, when); bp.Q.value = q;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.linearRampToValueAtTime(vol, when + 0.0012);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  n.connect(bp).connect(g).connect(c.destination);
+  n.start(when, Math.random() * 1.4, dur + 0.01);
+
+  if (thudFreq && thudVol){
+    const o = c.createOscillator(), og = c.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(thudFreq, when);
+    o.frequency.exponentialRampToValueAtTime(Math.max(42, thudFreq * 0.36), when + 0.026);
+    og.gain.setValueAtTime(thudVol, when);
+    og.gain.exponentialRampToValueAtTime(0.0001, when + 0.03);
+    o.connect(og).connect(c.destination);
+    o.start(when); o.stop(when + 0.034);
+  }
+}
+/* 起動時の冷却ファン立ち上がり（以後うっすらと筐体内で回り続ける） */
+function startFan(){
+  try {
+    const c = ac(), t = c.currentTime;
+    const n = c.createBufferSource();
+    n.buffer = getNoiseBuf(c); n.loop = true;
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(125, t);
+    lp.frequency.exponentialRampToValueAtTime(360, t + 0.85);
+    const bp = c.createBiquadFilter();
+    bp.type = 'peaking'; bp.frequency.value = 210; bp.Q.value = 1.6; bp.gain.value = 4;
+    fanGain = c.createGain();
+    fanGain.gain.setValueAtTime(0.0001, t);
+    fanGain.gain.linearRampToValueAtTime(muted ? 0.0001 : 0.038, t + 0.55);
+    fanGain.gain.linearRampToValueAtTime(muted ? 0.0001 : 0.022, t + 1.6);
+    n.connect(lp).connect(bp).connect(fanGain).connect(c.destination);
+    n.start(t);
+  } catch (e) {}
+}
+/* 起動ランプ点灯の大きめな「カッチ！」機械リレー／トグルスイッチ音 */
+function heavySwitchClick(){
+  if (muted) return;
+  try {
+    const c = ac(), t = c.currentTime;
+    mechClick(c, t, 3100, 1.8, 0.016, 0.34, 155, 0.14);
+    mechClick(c, t + 0.014, 1450, 2.2, 0.028, 0.28, 105, 0.16);
+    mechClick(c, t + 0.022, 4200, 2.5, 0.014, 0.18, 0, 0);
+  } catch (e) {}
+}
+/* レンズ合焦の乾いた小さな「コツッ」 */
+function focusLockSound(){
+  if (muted) return;
+  try {
+    const c = ac(), t = c.currentTime;
+    mechClick(c, t, 1850, 3.0, 0.013, 0.075, 240, 0.028);
+  } catch (e) {}
+}
+/* コマ切替：カメラのフィルム巻き上げ（ジジッ）＋ゲートロック（ガチャッ！） */
+function transportSound(dir){
+  if (muted) return;
+  try {
+    const c = ac(), t = c.currentTime;
+    const pitch = dir > 0 ? 1.0 : 0.88;
+    // 1) 爪外し「カッ」
+    mechClick(c, t, 2800 * pitch, 2.2, 0.014, 0.15, 210, 0.055);
+    // 2) フィルム巻き上げラチェット「ジジジッ」
+    for (let i = 0; i < 4; i++){
+      mechClick(c, t + 0.024 + i * 0.021, (1950 + i * 110) * pitch, 2.6, 0.011, 0.095, 290, 0.018);
+    }
+    // 3) フィルムが次コマに噛み合う「ガチャッ！」
+    mechClick(c, t + 0.125, 2450 * pitch, 1.9, 0.02, 0.24, 185, 0.11);
+    mechClick(c, t + 0.144, 1280 * pitch, 2.1, 0.028, 0.22, 125, 0.12);
+  } catch (e) {}
+}
+/* 連続送り中のスプロケット歯送り「カチッ」 */
+function sprocketTick(speed){
+  if (muted) return;
+  try {
+    const c = ac(), t = c.currentTime;
+    const f = 2100 + Math.min(700, speed * 180);
+    mechClick(c, t, f, 2.5, 0.012, 0.12, 240, 0.035);
+  } catch (e) {}
+}
+/* 分割投影の開閉：カメラのフォーカルプレーンシャッター風「カシャッ」 */
+function splitSound(depth, isCore, closing){
+  if (muted) return;
+  try {
+    const c = ac(), t = c.currentTime;
+    if (closing){
+      mechClick(c, t, 2200, 2.0, 0.016, 0.15, 190, 0.05);
+      mechClick(c, t + 0.02, 1400, 2.3, 0.022, 0.12, 145, 0.045);
+      return;
+    }
+    const base = isCore ? 0.85 : 1.0;
+    mechClick(c, t, 3100 * base, 1.9, 0.016, 0.19, 220, 0.07);
+    mechClick(c, t + 0.022, 1750 * base, 2.1, 0.026, isCore ? 0.24 : 0.17, 150, isCore ? 0.11 : 0.075);
+  } catch (e) {}
+}
+
+/* ---------- 段落生成 ---------- */
+function renderParagraphs(d, docId){
+  const memoIdx = d.memo ? Math.min(d.memoAnchor ?? (d.body.length - 1), d.body.length - 1) : -1;
+  return d.body.map((p, idx) => {
+    const chip = idx === memoIdx
+      ? `<span class="mchip" data-memo-for="${esc(docId)}" tabindex="0" role="button" aria-expanded="false">前利用者のメモ</span>`
+      : '';
+    return `<div class="para" data-pidx="${idx}">${fmt(p)}${chip}</div>`;
+  }).join('');
+}
+
+/* ---------- フィルムコマ構築 ---------- */
+const stage = $('stage'), strip = $('strip'), gate = $('gate'), reticle = $('reticle');
+const spTop = $('spTop'), spBot = $('spBot');
+const reelTrack = $('reelTrack'), reelMarks = $('reelMarks'), reelThumb = $('reelThumb'), reelPtr = $('reelPtr');
+
+const frames = PAPER.map((id, i) => {
+  const d = DOCS[id], el = document.createElement('div');
+  el.className = 'frame';
+  el.dataset.docId = id;
+  el.dataset.code = `REEL-2000 // FRAME ${String(i+1).padStart(2,'0')}A`;
+  el.innerHTML =
+    `<div class="meta"><span>${esc(metaOf(d))}</span><span class="yr mono">${esc(d.year || '2000')}</span></div>` +
+    `<h2>${fmtTitle(d.title)}</h2>` +
+    `<div class="body-wrap"><div class="body">${renderParagraphs(d, id)}</div><div class="body-fade"></div></div>` +
+    `<div class="foot lat"><span>CH-1 · FRAME ${String(i+1).padStart(2,'0')}</span><span>点線の語句を押すと行間を分割投影</span></div>`;
+  el.querySelector('.body').addEventListener('scroll', () => updateScrollFade(el));
+  strip.appendChild(el);
+
+  const mk = document.createElement('span');
+  mk.textContent = shortDate(d);
+  reelMarks.appendChild(mk);
+  return el;
+});
+$('tot').textContent = String(PAPER.length).padStart(2,'0');
+
+function updateScrollFade(frame){
+  if (!frame) return;
+  const wrap = frame.querySelector('.body-wrap'), body = frame.querySelector('.body');
+  wrap.classList.toggle('more', body.scrollHeight - body.scrollTop - body.clientHeight > 12);
+}
+
+/* ---------- ロールフィルム物理送り＋光学ピント収束（60fps最適化版） ---------- */
+let posF = 0, targetF = 0, velF = 0, curIdx = 0;
+let draggingReel = false;   // 直接スワイプ／ホイール中
+let motorHolding = false;   // 下部スライダーを押して左右方向へモーター送り中
+let motorPointerF = 0;      // ポインタがあるトラック上のフレーム位置
+let manualDefocus = 0;
+let afBlur = 4.6, afVel = 0, isLocked = false, lockNotifiedIdx = -1;
+let rafId = null, lastT = 0;
+
+let M = { step: 700, center: 0, usable: 200 };
+function measureLayout(){
+  const f0 = frames[0];
+  if (!f0) return;
+  const st = getComputedStyle(f0);
+  const ml = parseFloat(st.marginLeft) || 0, mr = parseFloat(st.marginRight) || 0;
+  M.step = f0.offsetWidth + ml + mr;
+  M.center = (gate.clientWidth - f0.offsetWidth) / 2 - ml;
+  M.usable = Math.max(1, reelTrack.clientWidth - 44);
+}
+function wake(){
+  if (rafId !== null) return;
+  lastT = performance.now();
+  rafId = requestAnimationFrame(loop);
+}
+function goToFrame(idx){
+  const clamped = Math.max(0, Math.min(PAPER.length - 1, idx));
+  if (clamped === targetF && Math.abs(posF - clamped) < 0.05) return;
+  const dir = clamped >= posF ? 1 : -1;
+  targetF = clamped;
+  isLocked = false;
+  afBlur = Math.max(afBlur, 3.2);
+  transportSound(dir);
+  wake();
+}
+function setFocusBadge(state){
+  const b = $('fbadge'), t = $('ftext');
+  b.classList.remove('locked','moving');
+  if (state === 'locked'){ b.classList.add('locked'); t.textContent = 'FOCUS LOCKED'; }
+  else if (state === 'manual'){ b.classList.add('moving'); t.textContent = 'MANUAL FOCUS'; }
+  else { b.classList.add('moving'); t.textContent = 'FOCUSING…'; }
+}
+function pulseReticle(){
+  reticle.classList.remove('pulse');
+  void reticle.offsetWidth;
+  reticle.classList.add('pulse');
+}
+
+let lastBlurKey = '', lastStyledIdx = -1;
+function applyOpticalState(){
+  const tx = M.center - posF * M.step;
+  strip.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0)`;
+
+  const spOffset = ((-posF * M.step) % 44).toFixed(1);
+  spTop.style.backgroundPosition = `${spOffset}px 0`;
+  spBot.style.backgroundPosition = `${spOffset}px 0`;
+
+  const ratio = PAPER.length > 1 ? posF / (PAPER.length - 1) : 0;
+  reelThumb.style.left = (22 + ratio * M.usable).toFixed(1) + 'px';
+
+  const nearest = Math.max(0, Math.min(PAPER.length - 1, Math.round(posF)));
+  if (nearest !== curIdx){
+    if (frames[curIdx]){ frames[curIdx].classList.remove('active'); frames[curIdx].style.filter = ''; frames[curIdx].style.transform = ''; }
+    curIdx = nearest;
+    frames[curIdx].classList.add('active');
+    lastBlurKey = '';
+    $('cur').textContent = String(curIdx + 1).padStart(2,'0');
+    $('prev').disabled = curIdx === 0;
+    $('next').disabled = curIdx === PAPER.length - 1;
+    [...reelMarks.children].forEach((m, i) => m.classList.toggle('on', i === curIdx));
+    if (motorHolding || draggingReel) sprocketTick(Math.abs(velF));
+    updateChrome();
+    requestAnimationFrame(() => updateScrollFade(frames[curIdx]));
+  }
+
+  const speed = Math.abs(velF);
+  const fastWinding = draggingReel || (motorHolding && speed > 0.05) || speed > 0.08;
+  stage.classList.toggle('winding', fastWinding);
+  reelThumb.textContent = motorHolding && speed > 0.04 ? (velF > 0 ? '▸▸' : '◂◂') : '';
+
+  const el = frames[curIdx];
+  if (lastStyledIdx !== curIdx && lastStyledIdx >= 0 && frames[lastStyledIdx]){
+    frames[lastStyledIdx].style.filter = '';
+    frames[lastStyledIdx].style.transform = '';
+  }
+  lastStyledIdx = curIdx;
+
+  const manualAmt = Math.abs(manualDefocus) / 100;
+  let blurPx = 0;
+  if (!fastWinding) blurPx = Math.max(0, Math.max(0, afBlur) + manualAmt * 6.5);
+  else if (manualAmt > 0) blurPx = manualAmt * 5.0;
+
+  const qBlur = blurPx < 0.15 ? 0 : Math.round(blurPx * 2.5) / 2.5;
+  const fscale = qBlur === 0 ? 1 : +(1 + qBlur * 0.0045).toFixed(4);
+  const key = `${curIdx}:${qBlur}:${fscale}`;
+  if (key !== lastBlurKey){
+    lastBlurKey = key;
+    if (qBlur === 0){ el.style.filter = ''; el.style.transform = ''; }
+    else {
+      el.style.filter = `blur(${qBlur}px) brightness(${(1 + Math.min(.15, qBlur * .022)).toFixed(2)})`;
+      el.style.transform = `scale(${fscale})`;
+    }
+  }
+}
+
+function loop(now){
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+
+  if (motorHolding){
+    // 表示位置(posF)の左右どちらにポインタがあるかで送り方向と速度を決める（瞬間移動しない）
+    const diff = motorPointerF - posF;
+    const dead = 0.06;
+    let desiredVel = 0;
+    if (Math.abs(diff) > dead){
+      const sign = Math.sign(diff);
+      // 距離に応じて低速〜最高 2.8 コマ/秒で滑らかに巻送り
+      const mag = Math.min(2.8, 0.75 + Math.abs(diff) * 0.95);
+      desiredVel = sign * mag;
+    }
+    velF += (desiredVel - velF) * Math.min(1, dt * 10);
+    posF = Math.max(0, Math.min(PAPER.length - 1, posF + velF * dt));
+    targetF = Math.round(posF);
+    if ((posF === 0 && velF < 0) || (posF === PAPER.length - 1 && velF > 0)) velF = 0;
+  } else if (!draggingReel){
+    const diff = targetF - posF;
+    const force = diff * 26;
+    velF = (velF + force * dt) * Math.pow(0.0008, dt);
+    posF += velF * dt * 60 * 0.016;
+    if (Math.abs(diff) < 0.002 && Math.abs(velF) < 0.003){ posF = targetF; velF = 0; }
+  }
+
+  const moving = draggingReel || (motorHolding && Math.abs(velF) > 0.04) || Math.abs(velF) > 0.014 || Math.abs(posF - targetF) > 0.018;
+  let settled = false;
+
+  if (moving){
+    afBlur = Math.min(3.4, afBlur + dt * 10);
+    afVel = 0;
+    if (isLocked){ isLocked = false; reticle.classList.remove('locked'); setFocusBadge('moving'); }
+  } else if (manualDefocus !== 0){
+    afBlur = 0; afVel = 0; isLocked = false; reticle.classList.remove('locked'); setFocusBadge('manual'); settled = !motorHolding;
+  } else {
+    const k = 105, damp = 14;
+    afVel += (-k * afBlur - damp * afVel) * dt;
+    afBlur += afVel * dt;
+    if (Math.abs(afBlur) < 0.06 && Math.abs(afVel) < 0.2){
+      afBlur = 0; afVel = 0; settled = !motorHolding;
+      if (!isLocked){
+        isLocked = true; reticle.classList.add('locked'); setFocusBadge('locked');
+        if (lockNotifiedIdx !== curIdx){ lockNotifiedIdx = curIdx; pulseReticle(); focusLockSound(); }
+      }
+    }
+  }
+
+  applyOpticalState();
+  if (settled && !moving) rafId = null;
+  else rafId = requestAnimationFrame(loop);
+}
+
+/* ---------- フィルム帯（左右方向モーター送り）＆スワイプ操作 ---------- */
+function posFromTrackClientX(clientX){
+  const r = reelTrack.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (clientX - r.left - 22) / Math.max(1, r.width - 44)));
+  return ratio * (PAPER.length - 1);
+}
+function updateMotorPointer(clientX){
+  motorPointerF = posFromTrackClientX(clientX);
+  const ratio = PAPER.length > 1 ? motorPointerF / (PAPER.length - 1) : 0;
+  reelPtr.style.left = (22 + ratio * M.usable).toFixed(1) + 'px';
+  reelPtr.classList.add('on');
+}
+reelTrack.addEventListener('pointerdown', e => {
+  motorHolding = true;
+  reelTrack.setPointerCapture(e.pointerId);
+  updateMotorPointer(e.clientX);
+  const dir = motorPointerF >= posF ? 1 : -1;
+  if (Math.abs(motorPointerF - posF) > 0.06) transportSound(dir);
+  lockNotifiedIdx = -1;
+  wake();
+});
+reelTrack.addEventListener('pointermove', e => {
+  if (!motorHolding) return;
+  updateMotorPointer(e.clientX);
+  wake();
+});
+function endMotorHold(){
+  if (!motorHolding) return;
+  motorHolding = false;
+  reelPtr.classList.remove('on');
+  // 離したときの勢いで最寄りコマへ着地
+  targetF = Math.max(0, Math.min(PAPER.length - 1, Math.round(posF + velF * 0.14)));
+  afBlur = Math.max(afBlur, 2.8);
+  wake();
+}
+reelTrack.addEventListener('pointerup', endMotorHold);
+reelTrack.addEventListener('pointercancel', endMotorHold);
+
+function endReelDrag(){
+  if (!draggingReel) return;
+  draggingReel = false;
+  targetF = Math.max(0, Math.min(PAPER.length - 1, Math.round(posF + velF * 2.0)));
+  afBlur = Math.max(afBlur, 3.0); wake();
+}
+
+let swipeStartX = null, swipeStartY = null, swipeMode = null, swipeBasePos = 0;
+gate.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) return;
+  swipeStartX = e.touches[0].clientX; swipeStartY = e.touches[0].clientY; swipeMode = null; swipeBasePos = posF;
+}, {passive:true});
+gate.addEventListener('touchmove', e => {
+  if (swipeStartX === null) return;
+  const dx = e.touches[0].clientX - swipeStartX, dy = e.touches[0].clientY - swipeStartY;
+  if (swipeMode === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)){
+    swipeMode = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'reel' : 'scroll';
+  }
+  if (swipeMode === 'reel'){
+    draggingReel = true;
+    const nextPos = Math.max(0, Math.min(PAPER.length - 1, swipeBasePos - dx / M.step));
+    velF = (nextPos - posF) * 0.7; posF = nextPos; targetF = Math.round(posF); lockNotifiedIdx = -1; wake();
+  }
+}, {passive:true});
+gate.addEventListener('touchend', () => {
+  if (swipeMode === 'reel') endReelDrag();
+  swipeStartX = swipeStartY = swipeMode = null;
+}, {passive:true});
+
+let wheelTimer = null;
+gate.addEventListener('wheel', e => {
+  const horiz = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+  if (!horiz && !e.shiftKey) return;
+  e.preventDefault();
+  const delta = (horiz ? e.deltaX : e.deltaY) / M.step;
+  posF = Math.max(0, Math.min(PAPER.length - 1, posF + delta));
+  velF = delta * 0.6; targetF = Math.round(posF); draggingReel = true; lockNotifiedIdx = -1; wake();
+  clearTimeout(wheelTimer);
+  wheelTimer = setTimeout(() => { draggingReel = false; targetF = Math.round(posF); afBlur = 2.8; wake(); }, 110);
+}, {passive:false});
+
+const focusRange = $('focusRange');
+focusRange.addEventListener('input', () => {
+  manualDefocus = Number(focusRange.value);
+  if (manualDefocus === 0) lockNotifiedIdx = -1;
+  wake();
+});
+$('autoFocus').addEventListener('click', () => {
+  manualDefocus = 0; focusRange.value = '0'; afBlur = 2.8; lockNotifiedIdx = -1; wake();
+});
+
+/* ---------- Range計測による分割投影 digui ---------- */
+function insertAtVisualLineEnd(para, anchorEl, blockEl){
+  const rects = anchorEl.getClientRects();
+  if (!rects.length){ para.appendChild(blockEl); return; }
+  const lastRect = rects[rects.length - 1];
+  const lineBottom = lastRect.bottom;
+  const pRect = para.getBoundingClientRect();
+  const stemX = Math.max(14, Math.min(pRect.width - 14, (lastRect.left + lastRect.width / 2) - pRect.left));
+  blockEl.style.setProperty('--stem-x', stemX + 'px');
+
+  const range = document.createRange();
+  let node = anchorEl.nextSibling;
+  while (node){
+    if (node.nodeType === Node.ELEMENT_NODE){
+      if (node.tagName === 'BR'){ para.insertBefore(blockEl, node.nextSibling); return; }
+      if (node.classList.contains('dig')){ node = node.nextSibling; continue; }
+      const nr = node.getClientRects();
+      if (nr.length && nr[0].top >= lineBottom - 3){ para.insertBefore(blockEl, node); return; }
+      if (nr.length > 1 && nr[nr.length - 1].top >= lineBottom - 3){ para.insertBefore(blockEl, node.nextSibling); return; }
+    } else if (node.nodeType === Node.TEXT_NODE && node.data.length > 0){
+      range.selectNodeContents(node);
+      const tr = range.getClientRects();
+      let wraps = false;
+      for (let i = 0; i < tr.length; i++){ if (tr[i].top >= lineBottom - 3){ wraps = true; break; } }
+      if (wraps){
+        let lo = 0, hi = node.data.length;
+        while (lo < hi){
+          const mid = (lo + hi) >> 1;
+          range.setStart(node, mid); range.setEnd(node, Math.min(mid + 1, node.data.length));
+          const cr = range.getClientRects();
+          if (cr.length && cr[0].top >= lineBottom - 3) hi = mid; else lo = mid + 1;
+        }
+        if (lo === 0) para.insertBefore(blockEl, node);
+        else if (lo < node.data.length) para.insertBefore(blockEl, node.splitText(lo));
+        else para.insertBefore(blockEl, node.nextSibling);
+        return;
+      }
+    }
+    node = node.nextSibling;
+  }
+  para.appendChild(blockEl);
+}
+
+function syncParentHighlight(parentDig){
+  if (!parentDig) return;
+  const activeChild = parentDig.querySelector(':scope > .dig-body > .para > .dig:not(.closing)');
+  parentDig.classList.toggle('has-child', !!activeChild);
+  parentDig.querySelectorAll(':scope > .dig-body > .para').forEach(pb => {
+    pb.classList.toggle('active-branch', !!(activeChild && pb.contains(activeChild)));
+  });
+}
+
+function closeDig(digEl, instant){
+  if (!digEl || !digEl.isConnected) return;
+  const para = digEl.parentElement, anchor = digEl._anchor;
+  const parentDig = para ? para.closest('.dig') : null;
+  if (anchor){ anchor.classList.remove('open'); anchor.setAttribute('aria-expanded','false'); }
+
+  const finish = () => {
+    digEl.remove();
+    if (para) para.normalize();
+    syncParentHighlight(parentDig);
+    updateChrome();
+    updateScrollFade(frames[curIdx]);
+  };
+  if (instant || reduce){ finish(); return; }
+  digEl.classList.add('closing');
+  syncParentHighlight(parentDig);
+  setTimeout(finish, 175);
+}
+
+function closeDirectDigsIn(para){
+  [...para.querySelectorAll(':scope > .dig')].forEach(el => closeDig(el, true));
+}
+
+function digFromLink(lk){
+  stage.classList.remove('virgin');
+  const toId = lk.dataset.to, word = lk.dataset.word || lk.textContent, d = DOCS[toId];
+  if (!d) return;
+  const pi = PAPER.indexOf(toId);
+  if (pi >= 0){ goToFrame(pi); return; }
+
+  const para = lk.closest('.para');
+  const parentDig = para.closest('.dig');
+  const depth = parentDig ? Number(parentDig.dataset.depth) + 1 : 1;
+
+  if (lk.classList.contains('open')){
+    const ex = [...para.querySelectorAll(':scope > .dig')].find(x => x._anchor === lk);
+    if (ex) closeDig(ex, false);
+    splitSound(depth, false, true);
+    return;
+  }
+  closeDirectDigsIn(para);
+
+  const isCore = CORE_IDS.has(toId);
+  const el = document.createElement('div');
+  el.className = `dig ${d.kind}${isCore ? ' core' : ''}`;
+  el.dataset.to = toId; el.dataset.word = word; el.dataset.depth = String(depth);
+  el._anchor = lk;
+  el.innerHTML = `
+    <div class="dig-head">
+      <span class="dig-ch mono">CH-${depth + 1}</span>
+      <span class="dig-yr mono">${esc(d.year || '----')}</span>
+      <span class="dig-title">${esc(d.src || d.title)}</span>
+      <button type="button" class="dig-close" aria-label="閉じる">×</button>
+    </div>
+    <div class="dig-body">
+      ${metaOf(d) ? `<div class="dig-meta">${esc(metaOf(d))}</div>` : ''}
+      <div class="dig-h">${esc(d.title)}</div>
+      ${renderParagraphs(d, toId)}
+      <div class="dig-foot lat"><span>SPLIT PROJECTION · CH-${depth + 1} · REF ${toId.toUpperCase()}</span><span></span></div>
+    </div>`;
+
+  insertAtVisualLineEnd(para, lk, el);
+  lk.classList.add('open','dug'); lk.setAttribute('aria-expanded','true');
+  syncParentHighlight(parentDig);
+  if (isCore) pulseReticle();
+  splitSound(depth, isCore, false);
+
+  el.querySelector(':scope > .dig-head .dig-close').addEventListener('click', e => {
+    e.stopPropagation(); closeDig(el, false); splitSound(depth, false, true);
+  });
+
+  requestAnimationFrame(() => {
+    el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'nearest'});
+    updateChrome(); updateScrollFade(frames[curIdx]);
+  });
+}
+
+function toggleMemo(chip){
+  stage.classList.remove('virgin');
+  const docId = chip.dataset.memoFor, d = DOCS[docId];
+  if (!d || !d.memo) return;
+  const para = chip.closest('.para'), parentDig = para.closest('.dig');
+  const depth = parentDig ? Number(parentDig.dataset.depth) + 1 : 1;
+
+  if (chip.classList.contains('open')){
+    const ex = [...para.querySelectorAll(':scope > .dig')].find(x => x._anchor === chip);
+    if (ex) closeDig(ex, false);
+    splitSound(depth, false, true);
+    return;
+  }
+  closeDirectDigsIn(para);
+
+  const el = document.createElement('div');
+  el.className = 'dig memo-dig';
+  el.dataset.word = 'メモ'; el.dataset.depth = String(depth);
+  el._anchor = chip;
+  el.innerHTML = `
+    <div class="dig-head">
+      <span class="dig-ch mono">CH-${depth + 1}</span>
+      <span class="dig-yr mono">TRAIL</span>
+      <span class="dig-title">前の利用者のメモ（記録日時：不明）</span>
+      <button type="button" class="dig-close" aria-label="閉じる">×</button>
+    </div>
+    <div class="mtxt"></div>`;
+
+  insertAtVisualLineEnd(para, chip, el);
+  chip.classList.add('open','dug'); chip.setAttribute('aria-expanded','true');
+  syncParentHighlight(parentDig);
+  splitSound(depth, false, false);
+
+  const mtxt = el.querySelector('.mtxt');
+  if (!reduce){
+    mtxt.classList.add('typing');
+    let i = 0;
+    const iv = setInterval(() => {
+      if (!el.isConnected){ clearInterval(iv); return; }
+      mtxt.textContent = d.memo.slice(0, ++i);
+      if (i >= d.memo.length){ clearInterval(iv); mtxt.classList.remove('typing'); }
+    }, 24);
+  } else { mtxt.textContent = d.memo; }
+
+  el.querySelector('.dig-close').addEventListener('click', e => {
+    e.stopPropagation(); closeDig(el, false); splitSound(depth, false, true);
+  });
+
+  requestAnimationFrame(() => {
+    el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'nearest'});
+    updateChrome(); updateScrollFade(frames[curIdx]);
+  });
+}
+
+/* ---------- インタラクティブ階層パンくず（祖先をクリックでそこまで戻る） ---------- */
+function updateChrome(){
+  const frame = frames[curIdx];
+  const openDigs = [...frame.querySelectorAll('.dig:not(.closing)')];
+  $('closeAll').hidden = openDigs.length === 0;
+
+  let deepest = null;
+  for (const d of openDigs){ if (!deepest || Number(d.dataset.depth) >= Number(deepest.dataset.depth)) deepest = d; }
+
+  const crumb = $('crumb');
+  crumb.innerHTML = '';
+
+  const rootBtn = document.createElement('button');
+  rootBtn.textContent = `CH-1 (${shortDate(DOCS[PAPER[curIdx]])})`;
+  rootBtn.title = '分割投影をすべて閉じる';
+  rootBtn.addEventListener('click', () => $('closeAll').click());
+  crumb.appendChild(rootBtn);
+
+  if (deepest){
+    const anc = [];
+    let c = deepest;
+    while (c){ anc.unshift(c); c = c.parentElement.closest('.dig:not(.closing)'); }
+    anc.forEach(node => {
+      const sep = document.createElement('span'); sep.className = 'sep'; sep.textContent = '›';
+      crumb.appendChild(sep);
+      const doc = node.dataset.to ? DOCS[node.dataset.to] : null;
+      const btn = document.createElement('button');
+      btn.textContent = doc ? `${node.dataset.word} (${doc.year || '----'})` : node.dataset.word;
+      btn.title = 'この階層へ戻る';
+      btn.addEventListener('click', () => {
+        // この階層より深い子だけを閉じる
+        [...node.querySelectorAll(':scope > .dig-body > .para > .dig')].forEach(ch => closeDig(ch, false));
+        node.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'nearest'});
+        splitSound(Number(node.dataset.depth), false, true);
+      });
+      crumb.appendChild(btn);
+    });
+  }
+  crumb.scrollLeft = crumb.scrollWidth;
+}
+
+strip.addEventListener('click', e => {
+  const lk = e.target.closest('.lk'); if (lk){ e.stopPropagation(); digFromLink(lk); return; }
+  const chip = e.target.closest('.mchip'); if (chip){ e.stopPropagation(); toggleMemo(chip); return; }
+});
+$('prev').addEventListener('click', () => goToFrame(curIdx - 1));
+$('next').addEventListener('click', () => goToFrame(curIdx + 1));
+$('closeAll').addEventListener('click', () => {
+  [...frames[curIdx].querySelectorAll('.dig')].reverse().forEach(el => closeDig(el, true));
+  splitSound(1, false, true);
+});
+$('muteBtn').addEventListener('click', () => {
+  muted = !muted;
+  $('muteBtn').textContent = muted ? '音 OFF' : '音 ON';
+  if (fanGain && audioCtx){
+    fanGain.gain.setTargetAtTime(muted ? 0.0001 : 0.022, audioCtx.currentTime, 0.08);
+  }
+});
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape'){ $('closeAll').click(); return; }
+  if (['ArrowRight','PageDown'].includes(e.key)){ e.preventDefault(); goToFrame(curIdx + 1); }
+  if (['ArrowLeft','PageUp'].includes(e.key)){ e.preventDefault(); goToFrame(curIdx - 1); }
+});
+
+/* ---------- フィルム粒子（起動時に1回だけ生成） ---------- */
+function initGrain(){
+  const c = document.createElement('canvas'); c.width = c.height = 160;
+  const x = c.getContext('2d'), im = x.createImageData(160, 160), a = im.data;
+  for (let i = 0; i < a.length; i += 4){
+    const v = Math.random() * 190;
+    a[i] = v; a[i+1] = v * .82; a[i+2] = v * .55; a[i+3] = 255;
+  }
+  x.putImageData(im, 0, 0);
+  $('grain').style.backgroundImage = `url(${c.toDataURL()})`;
+}
+
+const glare = $('glare');
+window.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  const x = (e.clientX / innerWidth) * 2 - 1, y = (e.clientY / innerHeight) * 2 - 1;
+  glare.style.transform = `translate3d(${(-x*28).toFixed(1)}px, ${(-y*18).toFixed(1)}px, 0)`;
+});
+
+/* ---------- ランプ点灯（冷却ファン立ち上がり → 0.55秒後に「カッチ！」で内部ランプが徐々に点灯） ---------- */
+$('powerBtn').addEventListener('click', () => {
+  $('power').classList.add('hide');
+  initGrain();
+  measureLayout();
+  startFan();
+  setTimeout(() => {
+    heavySwitchClick();
+    $('lampFlash').classList.add('go');
+    stage.classList.add('lit');
+    afBlur = 4.6;
+    lockNotifiedIdx = -1;
+    wake();
+    setTimeout(() => updateScrollFade(frames[0]), 260);
+  }, 550);
+});
+
+window.addEventListener('resize', () => {
+  measureLayout();
+  // 開いている分割投影の行末位置を再計測
+  const open = [...frames[curIdx].querySelectorAll('.dig')];
+  open.sort((a,b) => Number(a.dataset.depth) - Number(b.dataset.depth));
+  open.forEach(el => {
+    const para = el.parentElement, anchor = el._anchor;
+    if (!para || !anchor) return;
+    el.remove(); para.normalize(); insertAtVisualLineEnd(para, anchor, el);
+  });
+  applyOpticalState();
+});
+
+$('prev').disabled = true;
+frames[0]?.classList.add('active');
+[...reelMarks.children][0]?.classList.add('on');
+measureLayout();
+updateChrome();
+applyOpticalState();
+}
+</script>
+</body>
+</html>
