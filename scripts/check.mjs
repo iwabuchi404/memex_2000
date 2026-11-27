@@ -19,7 +19,7 @@ export const check = () => {
     if (!d.title) err('title がありません')
     if (!d.year) err('year がありません')
     if (!d.body.length) err('本文がありません')
-    if (d.kind !== 'missing' && !reel.includes(id) && !d.summary) {
+    if (d.kind !== 'missing' && !d.summary) {
       warnings.push(`${id}: summary がありません（プロンプト生成時の資料概要に使います）`)
     }
 
@@ -67,29 +67,39 @@ export const check = () => {
     if (!reachable.has(id)) warnings.push(`${id}: 紙面からリンクで辿れません（孤立）`)
   }
 
-  return { errors, warnings, missingLinks, docs, reel }
+  return { errors, warnings, missingLinks, docs, reel, linksFrom }
 }
 
 // 直接実行されたときだけレポートを出す（build.mjs から import された場合は出さない）
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const showList = process.argv.includes('--list')
-  const { errors, warnings, missingLinks, docs, reel } = check()
+  const { errors, warnings, missingLinks, docs, reel, linksFrom } = check()
 
   console.log(`記事 ${Object.keys(docs).length} 件 / 紙面 ${reel.length} 件`)
 
   if (showList) {
+    // 逆引き（どこからリンクされているか）を集計
+    const linkedBy = {}
+    for (const [from, tos] of Object.entries(linksFrom)) {
+      for (const to of new Set(tos)) (linkedBy[to] ??= []).push(from)
+    }
+
     console.log('\n■ 収録済み記事・資料一覧')
     const reelSet = new Set(reel)
     for (const id of reel) {
       const d = docs[id]
       if (!d) continue
+      const sec = d.sec || d.kind
+      const froms = linkedBy[id]?.length ? ` ← ${linkedBy[id].join(', ')}` : ''
       const summary = d.summary ? ` — ${d.summary}` : ''
-      console.log(`  ${id.padEnd(5)} [紙面/${d.kind}] (${d.date || d.year}) ${d.title}${summary}`)
+      console.log(`  ${id.padEnd(5)} [紙面/${sec}${froms}] (${d.date || d.year}) ${d.title}${summary}`)
     }
     for (const [id, d] of Object.entries(docs)) {
       if (reelSet.has(id) || d.kind === 'missing') continue
+      const coreTag = d.core ? '/core' : ''
+      const froms = linkedBy[id]?.length ? ` ← ${linkedBy[id].join(', ')}` : ''
       const summary = d.summary ? ` — ${d.summary}` : ''
-      console.log(`  ${id.padEnd(5)} [${d.kind}] (${d.year} / ${d.src || '-'}) ${d.title}${summary}`)
+      console.log(`  ${id.padEnd(5)} [${d.kind}${coreTag}${froms}] (${d.year} / ${d.src || '-'}) ${d.title}${summary}`)
     }
   }
 

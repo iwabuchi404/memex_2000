@@ -24,6 +24,7 @@ export const frames = PAPER.map((id, i) => {
   reelMarks.appendChild(mk);
   return el;
 });
+frames[0]?.querySelector('.lk')?.classList.add('hint-lk');
 $('tot').textContent = String(PAPER.length).padStart(2,'0');
 
 export function updateScrollFade(frame){

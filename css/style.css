@@ -120,7 +120,7 @@ h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,
 .lk.dug:not(.open)::after{content:attr(data-yr);font-family:'Share Tech Mono',monospace;font-size:.72em;
   color:var(--dim);border:1px solid rgba(220,160,89,.4);padding:0 3px;margin-left:3px;vertical-align:.08em;line-height:1}
 /* 初回のみ最初の語句をかすかに呼吸させて「押せる」と知らせる */
-.stage.virgin .frame[data-doc-id="a1"] .lk[data-to="k1"]{animation:hintPulse 2.4s ease-in-out infinite}
+.stage.virgin .hint-lk{animation:hintPulse 2.4s ease-in-out infinite}
 @keyframes hintPulse{
   0%,100%{box-shadow:0 0 0 0 rgba(255,210,150,0)}
   50%{box-shadow:0 0 12px 1px rgba(255,210,150,.38);background:rgba(255,210,150,.2)}
