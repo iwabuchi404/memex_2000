@@ -3,45 +3,83 @@
 1945年に歴史が分岐した2000年頃の日本を、Memex型の光学マイクロフィルム閲覧機を通して覗き、新聞と関連資料を自由に辿るWeb作品の試作。
 
 - 設計資料：[ContextMixer コレクション](https://context-mixer.frog404.work/app?col=col_1795684330649_kn13huaio)
-- 応募候補：ロリポップ！デプロイナウコンテスト（未確定）
+- 応募候補：ロリポップ！デプロイナウコンテスト（締切 2026-12-08）
+- 作業計画と進捗：[docs/PLAN.md](docs/PLAN.md)
 
-## 構成
+## 必要環境
 
-| ファイル | 内容 |
-|---|---|
-| `index.html` | 閲覧機UI（HTML / CSS / JS を1ファイルに集約） |
-| `data.js` | 紙面と資料のデータ（`window.PAPER` / `window.DOCS`） |
-
-ビルド工程・依存パッケージはなし。Webフォントのみ Google Fonts から読み込む。
+- Node.js 20.11 以上（依存パッケージはなし。`npm install` 不要）
 
 ## ローカルでの起動
 
-`index.html` をブラウザで直接開けば動く。ローカルサーバーで確認する場合は次のいずれか。
-
 ```powershell
-# Node.js
-npx serve .
-
-# Python
-python -m http.server 8000
+npm run dev   # 記事をビルドして http://localhost:8000 で起動
 ```
 
-## データの書き方（data.js）
+JS は ES Modules のため、`index.html` を直接開く（file://）と動きません。
 
-- `window.PAPER`：めくる順（日付順）に並べた紙面IDの配列
-- `window.DOCS`：IDをキーにした記事・資料
-- 本文中の `[[語句|id]]` が資料へのリンク、`■` が黒塗り
-- `memo` / `memoAnchor`：前の利用者のメモと、それを付ける段落の位置
+## コマンド
 
-```js
-a1: {
-  kind: 'news', year: '2000', src: '全国日報', date: '2000年2月14日', sec: '地域面',
-  title: '見出し',
-  body: ['段落1', '[[北見精機|k3]]を含む段落2'],
-  memoAnchor: 1,
-  memo: '前の利用者のメモ'
-},
+| コマンド | 内容 |
+|---|---|
+| `npm run dev` | build → ローカルサーバー起動 |
+| `npm run build` | `content/` から `js/data.js` を生成（検証エラーがあれば中止） |
+| `npm run check` | 記事データの検証と、未収録リンク（書く候補）の一覧表示 |
+
+## 構成
+
 ```
+index.html          閲覧機のHTML
+css/style.css       スタイル
+js/
+  main.js           エントリポイント（起動演出・全体操作）
+  reel.js           ロールフィルム（コマ構築・物理送り・光学ピント）
+  dig.js            分割投影 digui・前利用者のメモ・パンくず
+  audio.js          効果音（Web Audio）
+  util.js           テキスト整形・段落生成
+  dom.js            共有DOM参照
+  data.js           ※自動生成。直接編集しない
+content/            記事データ（1件1ファイル）
+  reel.json         紙面の並び順
+  {id}.md           記事・資料
+scripts/            build / check / serve
+docs/               作業計画
+```
+
+## 記事の書き方（content/{id}.md）
+
+ファイル名が ID になる（半角英小文字と数字のみ）。
+
+```markdown
+---
+kind: news
+year: 2000
+src: 全国日報
+date: 2000年2月14日
+sec: 地域面
+title: 洗濯機修理、春まで待ち　北見　北方規格の軸受、供給細る
+summary: 資料の1行概要（紙面以外では推奨。リンク先の概要として使う）
+memoAnchor: 2
+memo: 前の利用者のメモ
+---
+1段落目。段落は空行で区切る。
+
+[[北見精機|k3]]のように [[表示語|id]] でリンク。■ は黒塗り。
+段落内の単独改行は <br> になる。
+```
+
+| キー | 必須 | 内容 |
+|---|---|---|
+| `kind` | ○ | `news`（紙面・記事）/ `record`（資料）/ `ad`（広告）/ `missing`（未収録・非公開の受け皿） |
+| `year` | ○ | 年号タグに表示 |
+| `title` | ○ | 見出し |
+| `src` `date` `sec` | | 媒体・日付・面（メタ行に表示） |
+| `summary` | | 1行概要 |
+| `core` | | `true` で中核資料（開くとレチクルが脈動） |
+| `memo` / `memoAnchor` | | 前の利用者のメモと、チップを置く段落（0始まり。省略時は最終段落） |
+
+- 未収録の資料へのリンクは `[[語句|nx]]`、意図的な非公開は `[[語句|x5]]`
+- 紙面に載せる記事は `content/reel.json` に ID を並べる（並び順＝めくる順）
 
 ## Git 運用
 
