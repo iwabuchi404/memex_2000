@@ -15,6 +15,9 @@ let reopenedFromArchive = false;
 let savedArchiveIdx = 0;
 let toastTimer = null;
 
+const latestArchiveIdx = () => Math.max(0, PAPER.length - 1);
+const archiveStartIdx = () => reopenedFromArchive ? savedArchiveIdx : latestArchiveIdx();
+
 export function hasSeenGuide(){
   try { return localStorage.getItem(STORAGE_KEY) === '1'; } catch (e) { return false; }
 }
@@ -254,7 +257,7 @@ export function openGuideReel({ fromArchive = false, animate = false } = {}){
   syncGuideButton();
 }
 
-export function openArchiveReel({ startIdx = 0, animate = false, announce = false } = {}){
+export function openArchiveReel({ startIdx = latestArchiveIdx(), animate = false, announce = false } = {}){
   if (animate && isSwapping()) return;
   const wasFirstTime = !reopenedFromArchive && guideActive;
   const toastMsg = '閲覧準備が完了しました。MEMEX 2000による資料閲覧をお楽しみください。';
@@ -298,9 +301,9 @@ strip.addEventListener('click', e => {
     showReadyToast('利用者記録（閲覧の痕跡・注釈）を消去しました。');
   }
   else if (act === 'skip'){
-    openArchiveReel({ startIdx: reopenedFromArchive ? savedArchiveIdx : 0, animate: true, announce: false });
+    openArchiveReel({ startIdx: archiveStartIdx(), animate: true, announce: false });
   } else if (act === 'start' && !actBtn.disabled){
-    openArchiveReel({ startIdx: reopenedFromArchive ? savedArchiveIdx : 0, animate: true, announce: true });
+    openArchiveReel({ startIdx: archiveStartIdx(), animate: true, announce: true });
   }
 });
 
@@ -314,7 +317,7 @@ strip.addEventListener('change', e => {
 
 export function toggleGuideFromTopBar(){
   if (guideActive){
-    openArchiveReel({ startIdx: reopenedFromArchive ? savedArchiveIdx : 0, animate: true, announce: false });
+    openArchiveReel({ startIdx: archiveStartIdx(), animate: true, announce: false });
   } else {
     openGuideReel({ fromArchive: true, animate: true });
   }

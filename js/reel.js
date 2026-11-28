@@ -80,18 +80,20 @@ export function loadReel(ids, {
   strip.innerHTML = '';
   reelMarks.innerHTML = '';
 
+  const pad = n => String(n).padStart(Math.max(2, String(ids.length).length), '0');
   ids.forEach((id, i) => {
     const d = getDoc(id), el = document.createElement('div');
+    const prefix = !isGuide && d.year ? `REEL-${d.year} // FRAME` : codePrefix;
     el.className = 'frame' + (isGuide ? ' guide-frame' : '');
     el.dataset.docId = id;
-    el.dataset.code = `${codePrefix} ${String(i + 1).padStart(2, '0')}${codeSuffix}`;
+    el.dataset.code = `${prefix} ${pad(i + 1)}${codeSuffix}`;
     el.inert = true;
     const bodyHtml = d.customHtml ? d.customHtml : renderParagraphs(d, id) + archiveSlate(d, i);
     el.innerHTML =
       `<div class="meta"><span>${esc(metaOf(d))}</span><span class="yr mono">${esc(d.badge || d.year || '2000')}</span></div>` +
       `<h2>${fmtTitle(d.title)}</h2>` +
       `<div class="body-wrap"><div class="body">${bodyHtml}</div><div class="body-fade"></div></div>` +
-      `<div class="foot lat"><span>${esc(footLeft(i))}</span><span>${esc(footRight)}</span></div>`;
+      `<div class="foot lat"><span>${esc(isGuide ? footLeft(i) : `CH-1 · FRAME ${pad(i + 1)}`)}</span><span>${esc(footRight)}</span></div>`;
     if (d.customHtml){
       // 案内コマの段落にも番号を振り、保存済みの注釈チップを復元する
       el.querySelectorAll('.body .para').forEach((p, pidx) => {
@@ -104,17 +106,16 @@ export function loadReel(ids, {
     frames.push(el);
 
   });
-  // 初回のヒント点滅：すでに開いたことのある語句には付けない
-  const firstLk = isGuide ? null : frames[0]?.querySelector('.lk');
-  if (firstLk && !firstLk.classList.contains('dug')) firstLk.classList.add('hint-lk');
-
   const clamped = Math.max(0, Math.min(ids.length - 1, startIdx));
+  // 初回のヒント点滅：最初に開かれるコマの最初の語句に付ける（すでに開いた語句には付けない）
+  const firstLk = isGuide ? null : frames[clamped]?.querySelector('.lk');
+  if (firstLk && !firstLk.classList.contains('dug')) firstLk.classList.add('hint-lk');
   curIdx = clamped; posF = clamped; targetF = clamped; velF = 0;
   draggingReel = false; motorHolding = false; reelPtr.classList.remove('on');
   lastBlurKey = ''; lastStyledIdx = -1; lockNotifiedIdx = -1; isLocked = false;
 
-  $('tot').textContent = String(ids.length).padStart(2, '0');
-  $('cur').textContent = String(clamped + 1).padStart(2, '0');
+  $('tot').textContent = pad(ids.length);
+  $('cur').textContent = pad(clamped + 1);
   $('prev').disabled = clamped === 0;
   $('next').disabled = clamped === ids.length - 1;
   if (frames[clamped]) setFrameActive(frames[clamped], true);
@@ -293,13 +294,18 @@ export function applyOpticalState(){
     curIdx = nearest;
     setFrameActive(frames[curIdx], true);
     lastBlurKey = '';
-    $('cur').textContent = String(curIdx + 1).padStart(2,'0');
+    $('cur').textContent = String(curIdx + 1).padStart(Math.max(2, String(activeReel.length).length),'0');
     $('prev').disabled = curIdx === 0;
     $('next').disabled = curIdx === activeReel.length - 1;
     frameMarks.forEach((m, i) => m.classList.toggle('on', i === curIdx));
     if (motorHolding || draggingReel) sprocketTick(Math.abs(velF));
     updateChrome();
     requestAnimationFrame(() => updateScrollFade(frames[curIdx]));
+  }
+  // 100コマ規模でもGPUメモリを圧迫しないよう、投影窓から離れたコマは描画とぼかし対象から外す
+  for (let i = 0; i < frames.length; i++){
+    const far = Math.abs(i - posF) > 2.5;
+    if (frames[i].classList.contains('far') !== far) frames[i].classList.toggle('far', far);
   }
 
   const speed = Math.abs(velF);

@@ -48,12 +48,14 @@ export const buildTimeline = (docs, trackW, windowDays) => {
   const months = []
   if (dated.length) {
     const first = new Date(dated[0][0] * DAY), last = new Date(dated[dated.length - 1][0] * DAY)
+    const multiYear = first.getUTCFullYear() !== last.getUTCFullYear()
     let y = first.getUTCFullYear(), m = first.getUTCMonth()
     const endKey = last.getUTCFullYear() * 12 + last.getUTCMonth() + 1
     for (; y * 12 + m <= endKey; m++) {
       if (m === 12) { m = 0; y++ }
       const x = dayToX(Date.UTC(y, m, 1) / DAY)
-      months.push({ x, label: m === 0 ? `${y}.1月` : `${m + 1}月` })
+      const showYear = m === 0 || (multiYear && months.length === 0)
+      months.push({ x, label: showYear ? `${y}.${m + 1}月` : `${m + 1}月` })
     }
   }
 

@@ -79,5 +79,5 @@ window.addEventListener('resize', () => {
   applyOpticalState();
 });
 
-if (hasSeenGuide()) openArchiveReel({ startIdx: 0, animate: false });
+if (hasSeenGuide()) openArchiveReel({ animate: false });
 else openGuideReel({ fromArchive: false, animate: false });
