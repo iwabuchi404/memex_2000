@@ -413,6 +413,7 @@ export function updateChrome(){
   for (const d of openDigs){ if (!deepest || Number(d.dataset.depth) >= Number(deepest.dataset.depth)) deepest = d; }
 
   const crumb = $('crumb');
+  crumb.classList.toggle('idle', !deepest);
   crumb.innerHTML = '';
 
   const rootBtn = document.createElement('button');

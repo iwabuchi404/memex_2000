@@ -10,6 +10,12 @@ import { markRead, isRead, isFrameDug } from './trail.js';
 export const activeReel = [];
 export const frames = [];
 
+function setFrameActive(frame, on){
+  if (!on && frame.contains(document.activeElement)) document.activeElement.blur();
+  frame.classList.toggle('active', on);
+  frame.inert = !on;
+}
+
 export function updateScrollFade(frame){
   if (!frame) return;
   const wrap = frame.querySelector('.body-wrap'), body = frame.querySelector('.body');
@@ -79,6 +85,7 @@ export function loadReel(ids, {
     el.className = 'frame' + (isGuide ? ' guide-frame' : '');
     el.dataset.docId = id;
     el.dataset.code = `${codePrefix} ${String(i + 1).padStart(2, '0')}${codeSuffix}`;
+    el.inert = true;
     const bodyHtml = d.customHtml ? d.customHtml : renderParagraphs(d, id) + archiveSlate(d, i);
     el.innerHTML =
       `<div class="meta"><span>${esc(metaOf(d))}</span><span class="yr mono">${esc(d.badge || d.year || '2000')}</span></div>` +
@@ -110,7 +117,7 @@ export function loadReel(ids, {
   $('cur').textContent = String(clamped + 1).padStart(2, '0');
   $('prev').disabled = clamped === 0;
   $('next').disabled = clamped === ids.length - 1;
-  frames[clamped]?.classList.add('active');
+  if (frames[clamped]) setFrameActive(frames[clamped], true);
 
   measureLayout();
   updateChrome();
@@ -282,9 +289,9 @@ export function applyOpticalState(){
 
   const nearest = Math.max(0, Math.min(activeReel.length - 1, Math.round(posF)));
   if (nearest !== curIdx){
-    if (frames[curIdx]){ frames[curIdx].classList.remove('active'); frames[curIdx].style.filter = ''; frames[curIdx].style.transform = ''; }
+    if (frames[curIdx]){ setFrameActive(frames[curIdx], false); frames[curIdx].style.filter = ''; frames[curIdx].style.transform = ''; }
     curIdx = nearest;
-    frames[curIdx].classList.add('active');
+    setFrameActive(frames[curIdx], true);
     lastBlurKey = '';
     $('cur').textContent = String(curIdx + 1).padStart(2,'0');
     $('prev').disabled = curIdx === 0;
@@ -361,7 +368,7 @@ function loop(now){
   } else if (manualDefocus !== 0){
     afBlur = 0; afVel = 0; isLocked = false; reticle.classList.remove('locked'); setFocusBadge('manual'); settled = !motorHolding;
   } else {
-    const k = 105, damp = 14;
+    const k = 125, damp = 16;
     afVel += (-k * afBlur - damp * afVel) * dt;
     afBlur += afVel * dt;
     if (Math.abs(afBlur) < 0.06 && Math.abs(afVel) < 0.2){

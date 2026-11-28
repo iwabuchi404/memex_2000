@@ -59,8 +59,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#050302;color:var(--
     rgba(255,210,150,.25) 12px 13px, transparent 13px 24px,
     rgba(255,210,150,.25) 24px 25px, transparent 25px 36px,
     rgba(255,210,150,.25) 36px 37px, transparent 37px 48px)}
-.ruler.top{top:0}
-.ruler.bot{bottom:0}
+.ruler-top{top:0}
+.ruler-bot{bottom:0}
 
 /* 光学ゲートの四隅レチクル（画面縦幅が変わっても常に中央コマを均等9px外周で囲む） */
 .reticle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
@@ -81,9 +81,16 @@ html,body{width:100%;height:100%;overflow:hidden;background:#050302;color:var(--
 /* フィルム帯 */
 .strip{position:absolute;top:0;left:0;height:100%;display:flex;align-items:center;will-change:transform}
 .sprockets{position:absolute;left:0;right:0;height:18px;z-index:8;pointer-events:none;
-  background:repeating-linear-gradient(90deg,transparent 0 14px,rgba(0,0,0,.82) 14px 28px,transparent 28px 44px)}
-.sprockets.top{top:10px;border-bottom:1px solid rgba(255,210,150,.15)}
-.sprockets.bot{bottom:10px;border-top:1px solid rgba(255,210,150,.15)}
+  background:
+    repeating-linear-gradient(90deg,
+      transparent 0 13px,
+      rgba(255,218,160,.32) 13px 14px,
+      rgba(0,0,0,.92) 14px 27px,
+      rgba(255,218,160,.2) 27px 28px,
+      transparent 28px 44px),
+    linear-gradient(180deg,rgba(255,190,110,.16),rgba(255,190,110,.055))}
+.sprockets-top{top:10px;border-bottom:1px solid rgba(255,210,150,.15)}
+.sprockets-bot{bottom:10px;border-top:1px solid rgba(255,210,150,.15)}
 
 /* リール交換時の機械式アパーチャシャッター（上下ブレードが閉じてカートリッジを入れ替える） */
 .gate-shutter{position:absolute;inset:0;z-index:16;pointer-events:none;overflow:hidden}
@@ -108,7 +115,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#050302;color:var(--
   opacity:.42;filter:blur(2.6px) brightness(.8);
   transition:opacity .28s ease;
   contain:layout style;will-change:transform,filter}
-.frame.active{opacity:1;filter:none}
+.frame{user-select:none;-webkit-user-select:none}
+.frame.active{opacity:1;filter:none;user-select:text;-webkit-user-select:text}
 .frame:not(.active){pointer-events:none}
 .frame::before{content:attr(data-code);position:absolute;top:-22px;left:2px;
   font-family:'Share Tech Mono',monospace;font-size:11px;letter-spacing:.14em;color:rgba(255,210,150,.62)}
@@ -572,8 +580,11 @@ h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,
 
 @media (max-width:700px){
   :root{--fw:90vw}
-  .top{padding:7px 10px;font-size:11px}
+  .top{padding:7px 10px;font-size:11px;gap:.45em}
   .spec{display:none}
+  .status-l{gap:.45em}
+  .crumb.idle{display:none}
+  .frame::before,.frame::after{display:none}
   .frame{padding:1.05em 1.0em .85em;margin:0 14px;height:calc(100% - 76px)}
   .reticle{width:calc(var(--fw) + 12px);height:calc(100% - 64px)}
   h2{font-size:18px}
