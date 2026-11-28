@@ -1,7 +1,7 @@
 /* エントリポイント：起動演出・全体操作・初期状態 */
 import { $ } from './util.js';
 import { stage } from './dom.js';
-import { startFan, heavySwitchClick, toggleMute } from './audio.js';
+import { startFan, heavySwitchClick, toggleMute, unlockAudio } from './audio.js';
 import { frames, curIdx, goToFrame, measureLayout, applyOpticalState, updateScrollFade, lampOn } from './reel.js';
 import { relayoutOpenDigs } from './dig.js';
 import { runBootLog } from './boot.js';
@@ -44,14 +44,22 @@ window.addEventListener('pointermove', e => {
   glare.style.transform = `translate3d(${(-x*28).toFixed(1)}px, ${(-y*18).toFixed(1)}px, 0)`;
 });
 
-/* ---------- ランプ点灯（冷却ファン立ち上がり → 自己診断 → 「カッチ！」で内部ランプがちらつきながら点灯） ---------- */
-$('powerBtn').addEventListener('click', () => {
+/* ---------- ランプ点灯（物理スイッチ投入 → 冷却ファン立ち上がり → 自己診断 → 「カッチ！」で内部ランプ点灯） ---------- */
+window.addEventListener('pointerdown', unlockAudio, { capture: true, once: true });
+window.addEventListener('keydown', unlockAudio, { capture: true, once: true });
+
+let bootStarted = false;
+function beginBoot(){
+  if (bootStarted) return;
+  bootStarted = true;
   initGrain();
   measureLayout();
+  $('powerBtn').classList.add('pressed');
   startFan();
-  // 2回目以降（案内を見た人）は自己診断を短縮
-  runBootLog({ fast: hasSeenGuide(), onDone: ignite });
-}, { once: true });
+  // 押し込みが見えるよう、わずかに遅れて自己診断へ切り替える
+  setTimeout(() => runBootLog({ fast: hasSeenGuide(), onDone: ignite }), 260);
+}
+$('powerBtn').addEventListener('click', beginBoot);
 
 function ignite(){
   $('power').classList.add('hide');

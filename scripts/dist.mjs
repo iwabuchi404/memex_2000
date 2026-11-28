@@ -7,7 +7,7 @@ import { ROOT } from './lib/content.mjs'
 
 const DIST = path.join(ROOT, 'dist')
 const STATIC_ENTRIES = ['index.html', 'img']
-const ASSET_ENTRIES = ['css', 'js']
+const ASSET_ENTRIES = ['css', 'js', 'audio']
 
 const listFiles = (dir) => {
   const out = []
@@ -38,13 +38,15 @@ for (const entry of STATIC_ENTRIES) {
   fs.cpSync(path.join(ROOT, entry), path.join(DIST, entry), { recursive: true })
 }
 
-for (const entry of ASSET_ENTRIES) {
-  fs.cpSync(path.join(ROOT, entry), path.join(DIST, entry), { recursive: true })
-}
-
+// css / js / audio はハッシュ付き assets/<version>/ だけに置く（index.html の参照もそちらに書き換える。
+// 直下に二重コピーすると参照されない音声ファイル分だけデプロイ容量が増える）
+// 音声素材の出典メモ（SOURCES.md）は制作資料なので公開しない
 const version = assetVersion()
 for (const entry of ASSET_ENTRIES) {
-  fs.cpSync(path.join(ROOT, entry), path.join(DIST, 'assets', version, entry), { recursive: true })
+  fs.cpSync(path.join(ROOT, entry), path.join(DIST, 'assets', version, entry), {
+    recursive: true,
+    filter: src => !src.endsWith('SOURCES.md'),
+  })
 }
 
 const indexPath = path.join(DIST, 'index.html')

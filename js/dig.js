@@ -180,7 +180,7 @@ function toggleMemo(chip){
     const add = getAppend(docId);
     // ［追記］ボタンは文の最後（追記があればその後ろ）にインラインで置く
     mtxt.innerHTML = esc(d.memo) + (add ? `<span class="mtxt-add">${esc(add)}</span>` : '') +
-      '<button type="button" class="mappend-btn">追記</button>';
+      `<button type="button" class="mappend-btn">${add ? '編集' : '追記'}</button>`;
     setupAppend(mtxt, el.querySelector('.mappend'), docId, renderMemo);
   };
   if (!reduce){
@@ -240,11 +240,12 @@ function bindEditor(root, { onSave, onDelete, onCancel }){
 }
 
 // 段落末の注釈チップを作り直す（チップは段落の文字の後ろ、子の分割投影より前に置く）
+// 注釈の記入欄（.note-dig）は段落末ではなく選択行の直下に差し込まれるため、位置の基準からは外す
 function syncNoteChips(para, docId, pidx){
   para.querySelectorAll(':scope > .nchip').forEach(c => c.remove());
   const html = noteChip(docId, pidx);
   if (!html) return;
-  const firstDig = para.querySelector(':scope > .dig');
+  const firstDig = [...para.querySelectorAll(':scope > .dig')].find(d => !d.classList.contains('note-dig'));
   if (firstDig) firstDig.insertAdjacentHTML('beforebegin', html);
   else para.insertAdjacentHTML('beforeend', html);
 }
@@ -328,12 +329,18 @@ function noteTargetFromSelection(){
   if (!para || !frames[curIdx]?.contains(para)) return null;
   // 見出し・記入欄・メモの中の選択は対象外
   if (startEl.closest('.dig-head, .note-ed, .note-quote, .mtxt, .nchip, .mchip')) return null;
-  // 終点が段落の外、または段落の中の子の分割投影に入っていたら、そこで切る
-  const endEl = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement;
-  const childDig = endEl?.closest('.dig');
+  // 終点が段落の外、または段落の中の分割投影（digui・記入欄）に入っていたら、そこで切る
   if (!para.contains(range.endContainer)) range.setEnd(para, para.childNodes.length);
-  else if (childDig && para.contains(childDig) && childDig.closest('.para') === para) range.setEndBefore(childDig);
-  const quote = range.toString().replace(/\s+/g, ' ').trim();
+  else {
+    const directDig = [...para.querySelectorAll(':scope > .dig')].find(d => d.contains(range.endContainer));
+    if (directDig) range.setEndBefore(directDig);
+  }
+  // 引用は選択範囲の複写から分割投影・チップ類を取り除いて作る（開いている別資料の本文が混ざらないように）
+  const frag = range.cloneContents();
+  const tmp = document.createElement('div');
+  tmp.appendChild(frag);
+  tmp.querySelectorAll('.dig, .nchip, .mchip, .note-ed, .note-quote, .mtxt, .mappend').forEach(n => n.remove());
+  const quote = tmp.textContent.replace(/\s+/g, ' ').trim();
   if (!quote) return null;
   return { para, range, quote };
 }
@@ -362,7 +369,9 @@ selBtn.addEventListener('click', () => {
   selBtn.hidden = true;
   if (!t) return;
   // 選択の終わりに目印を置き、その行末の直下に記入欄を差し込む
+  // 空の span だとブラウザによって座標（getClientRects）が取れず段落末に飛ぶことがあるため、幅ゼロの文字を入れておく
   const marker = document.createElement('span');
+  marker.textContent = '\u200b';
   const end = t.range.cloneRange(); end.collapse(false); end.insertNode(marker);
   document.getSelection()?.removeAllRanges();
   openNoteEditor(t.para, { quote: t.quote, anchor: marker });

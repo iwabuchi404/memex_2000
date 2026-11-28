@@ -151,7 +151,7 @@ export function swapReel(ids, opts = {}){
   stage.classList.add('swapping-shut', 'swapping-eject');
   wake();
 
-  // Phase 2: シャッター閉鎖中に新フィルムを装填し、右側からゲートへ送り込む
+  // Phase 2: カートリッジ装填音（reelSwapSound 内 0.68秒の噛み合い）と同時にシャッターを開放し、右側からゲートへ送り込む
   setTimeout(() => {
     loadReel(ids, { ...opts, animate: false });
     posF = curIdx + 0.72;
@@ -176,7 +176,7 @@ export function swapReel(ids, opts = {}){
       swapping = false;
       opts.onSettled?.();
     }, 460);
-  }, 320);
+  }, 660);
   return true;
 }
 
