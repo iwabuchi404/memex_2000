@@ -467,22 +467,47 @@ function endMotorHold(){
   wake();
 }
 
-function endReelDrag(){
+function endReelDrag(releaseVelF = null){
   if (!draggingReel) return;
   draggingReel = false;
-  targetF = Math.max(0, Math.min(activeReel.length - 1, Math.round(posF + velF * 2.0)));
+  let nextTarget;
+  if (releaseVelF === null){
+    nextTarget = Math.round(posF + velF * 2.0);
+  } else {
+    nextTarget = Math.round(posF + releaseVelF * 0.16);
+    // 短いフリックでも速度が足りれば、少なくとも進行方向へ1コマ送る
+    if (Math.abs(releaseVelF) > 0.9){
+      const dir = Math.sign(releaseVelF);
+      const flickTarget = dir > 0 ? Math.floor(posF) + 1 : Math.ceil(posF) - 1;
+      nextTarget = dir > 0 ? Math.max(nextTarget, flickTarget) : Math.min(nextTarget, flickTarget);
+    }
+  }
+  targetF = Math.max(0, Math.min(activeReel.length - 1, nextTarget));
   afBlur = Math.max(afBlur, 3.0); wake();
 }
 
 let swipeStartX = null, swipeStartY = null, swipeMode = null, swipeBasePos = 0;
+let swipeLastT = 0, swipeVelX = 0, swipeSamples = [];
 gate.addEventListener('touchstart', e => {
   if (e.touches.length !== 1) return;
-  swipeStartX = e.touches[0].clientX; swipeStartY = e.touches[0].clientY; swipeMode = null; swipeBasePos = posF;
+  const t = e.touches[0], now = performance.now();
+  swipeStartX = t.clientX; swipeStartY = t.clientY;
+  swipeMode = null; swipeBasePos = posF; swipeLastT = now; swipeVelX = 0;
+  swipeSamples = [[now, t.clientX]];
 }, {passive:true});
 gate.addEventListener('touchmove', e => {
   if (swipeStartX === null) return;
-  const dx = e.touches[0].clientX - swipeStartX, dy = e.touches[0].clientY - swipeStartY;
-  if (swipeMode === null && (Math.abs(dx) > 10 || Math.abs(dy) > 10)){
+  const t = e.touches[0], now = performance.now();
+  // 直近90msの移動量から速度を求める。イベント間隔ではなく窓で見るので、iOSでイベントが粗くても過小評価しにくい
+  swipeSamples.push([now, t.clientX]);
+  const cutoff = now - 90;
+  while (swipeSamples.length > 2 && swipeSamples[0][0] < cutoff) swipeSamples.shift();
+  const [sampleT, sampleX] = swipeSamples[0];
+  swipeVelX = (t.clientX - sampleX) / Math.max(0.008, (now - sampleT) / 1000);
+  swipeLastT = now;
+
+  const dx = t.clientX - swipeStartX, dy = t.clientY - swipeStartY;
+  if (swipeMode === null && (Math.abs(dx) > 8 || Math.abs(dy) > 10)){
     swipeMode = Math.abs(dx) > Math.abs(dy) * 1.15 ? 'reel' : 'scroll';
   }
   if (swipeMode === 'reel'){
@@ -493,10 +518,19 @@ gate.addEventListener('touchmove', e => {
     velF = (nextPos - posF) * 0.7; posF = nextPos; targetF = Math.round(posF); lockNotifiedIdx = -1; wake();
   }
 }, {passive:true});
-gate.addEventListener('touchend', () => {
-  if (swipeMode === 'reel') endReelDrag();
+function endGateSwipe(){
+  if (swipeMode === 'reel'){
+    // 指を止めてから離した場合はフリック扱いしない（直近100msの速度だけを使う）
+    const idle = (performance.now() - swipeLastT) / 1000;
+    const lastX = swipeSamples.at(-1)?.[1] ?? swipeStartX;
+    const releaseVelX = idle < 0.1 && Math.abs(lastX - swipeStartX) >= 18 ? swipeVelX : 0;
+    endReelDrag(-releaseVelX / M.step);
+  }
   swipeStartX = swipeStartY = swipeMode = null;
-}, {passive:true});
+  swipeVelX = 0; swipeSamples = [];
+}
+gate.addEventListener('touchend', endGateSwipe, {passive:true});
+gate.addEventListener('touchcancel', endGateSwipe, {passive:true});
 
 let wheelTimer = null;
 gate.addEventListener('wheel', e => {
