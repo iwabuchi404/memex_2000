@@ -497,13 +497,16 @@ h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,
 .pw-rule{width:min(300px,70%);height:1px;margin:1.7em 0 1.4em;opacity:.6;
   background:linear-gradient(90deg,transparent,var(--bright),transparent)}
 .pw-copy{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,3.4vw,24px);line-height:1.6;color:var(--hot)}
-/* 点灯ボタンと自己診断表示を同じ枠で入れ替える（高さを固定して画面が跳ねないようにする） */
-.pw-slot{position:relative;width:min(340px,100%);height:128px;margin-top:1.6em;display:flex;align-items:center;justify-content:center}
-.power.booting #powerBtn{display:none}
-.pw-spec{margin-top:.6em;font-size:10px;letter-spacing:.14em;color:rgba(220,160,89,.45)}
+/* 起動スイッチと自己診断表示（自己診断はスイッチの下に重ねて出す） */
+.pw-slot{position:relative;width:min(340px,100%);margin-top:1.5em;display:flex;flex-direction:column;align-items:center}
+.power.booting #powerBtn{pointer-events:none}
+.power.booting .pw-spec,.power.booting + .power-note,.power.booting .power-note{opacity:0}
+.pw-spec{margin-top:1.6em;font-size:10px;letter-spacing:.14em;color:rgba(220,160,89,.45);transition:opacity .3s}
+.power-note{transition:opacity .3s}
 
 /* 自己診断：1行ずつ現れ、結果が点く */
-.pw-log{list-style:none;width:100%;display:none;flex-direction:column;gap:.42em;font-size:12.5px;letter-spacing:.06em;text-align:left}
+.pw-log{list-style:none;position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);width:min(300px,92vw);
+  display:none;flex-direction:column;gap:.42em;font-size:12.5px;letter-spacing:.06em;text-align:left}
 .power.booting .pw-log{display:flex}
 .pw-log li{display:flex;align-items:center;gap:.6em;opacity:0;color:var(--dim);transition:opacity .12s}
 .pw-log li.show{opacity:1}
@@ -516,55 +519,137 @@ h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,
 .pw-log li.show .pl-gauge i{transition:width var(--gauge-ms,500ms) cubic-bezier(.3,.1,.4,1);width:100%}
 .pw-log li.ok .pl-gauge{display:none}
 
-#powerBtn{position:relative;width:min(310px,100%);height:86px;padding:10px 12px;color:var(--bright);font:inherit;cursor:var(--cur-target);
-  border:1px solid rgba(224,174,105,.52);border-radius:10px;
+/* ---------- 実物の操作盤（ここだけ写真のような質感。暗い部屋で上から暖色の照明が当たっている想定） ---------- */
+.pw-unit{position:relative;display:flex;flex-direction:column;align-items:center;gap:18px;padding:6px 0 4px}
+/* 操作盤を照らす照明のたまり */
+.pw-unit::before{content:'';position:absolute;inset:-40px -90px -30px;z-index:-1;pointer-events:none;
+  background:radial-gradient(ellipse 50% 50% at 50% 42%,rgba(255,214,160,.11),rgba(255,190,120,.04) 55%,transparent 75%)}
+
+/* 金属プレート：ヘアライン仕上げのアルミ */
+.hw-plate{position:relative;width:250px;height:72px;border-radius:3px;display:flex;align-items:center;overflow:hidden;
   background:
-    linear-gradient(145deg,rgba(255,226,170,.12),transparent 24%),
-    linear-gradient(180deg,#34291e 0%,#17100a 48%,#070403 100%);
+    linear-gradient(105deg,rgba(255,255,255,0) 20%,rgba(255,255,255,.28) 38%,rgba(255,255,255,0) 52%),
+    repeating-linear-gradient(180deg,rgba(255,255,255,.07) 0 1px,rgba(0,0,0,.05) 1px 2px,rgba(255,255,255,0) 2px 3px),
+    linear-gradient(180deg,#c9c5bc 0%,#a9a59d 46%,#8e8a82 100%);
   box-shadow:
-    inset 0 1px 1px rgba(255,225,175,.2),
-    inset 0 -7px 12px rgba(0,0,0,.72),
-    0 14px 34px rgba(0,0,0,.58),
-    0 0 18px rgba(255,154,62,.08);
-  transition:border-color .18s,box-shadow .18s,filter .18s}
-#powerBtn::before{content:'';position:absolute;inset:5px;z-index:2;border-radius:7px;pointer-events:none;opacity:.75;
+    inset 0 1px 0 rgba(255,255,255,.75),
+    inset 0 -1px 0 rgba(0,0,0,.35),
+    inset 1px 0 0 rgba(255,255,255,.35),
+    inset -1px 0 0 rgba(0,0,0,.2),
+    0 1px 0 rgba(0,0,0,.6),
+    0 10px 18px rgba(0,0,0,.65),
+    0 2px 4px rgba(0,0,0,.5)}
+/* 研磨の筋（横方向に伸ばしたノイズ） */
+.hw-plate::before{content:'';position:absolute;inset:0;pointer-events:none;opacity:.55;mix-blend-mode:overlay;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='250' height='72'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.003 0.85' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+/* パイロットランプが点くとプレートに光が回り込む */
+.hw-plate::after{content:'';position:absolute;left:-30px;top:-40px;width:150px;height:150px;pointer-events:none;opacity:0;
+  background:radial-gradient(circle at 50% 50%,rgba(255,176,70,.55),rgba(255,150,40,.18) 35%,transparent 65%);
+  mix-blend-mode:screen;transition:opacity .25s}
+.hw-plate.lit::after{opacity:1}
+
+/* 四隅のリベット（丸頭） */
+.hw-rivet{position:absolute;width:8px;height:8px;border-radius:50%;z-index:1;
+  background:radial-gradient(circle at 35% 30%,#ffffff 0,#dcdad4 22%,#9b978e 58%,#5e5a53 100%);
+  box-shadow:0 1px 1px rgba(0,0,0,.55),0 0 0 1px rgba(60,56,50,.35)}
+.hw-rivet.tl{left:7px;top:7px}.hw-rivet.tr{right:7px;top:7px}
+.hw-rivet.bl{left:7px;bottom:7px}.hw-rivet.br{right:7px;bottom:7px}
+
+/* 機械彫刻の文字：彫り溝に黒を差し、下側に削り口の光 */
+.hw-engrave{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding-right:22px}
+.hw-ja{font-family:'BIZ UDGothic',sans-serif;font-size:19px;letter-spacing:.34em;margin-right:-.34em;color:#24221e;
+  text-shadow:0 1px 0 rgba(255,255,255,.55),0 -1px 0 rgba(0,0,0,.28)}
+.hw-en{font-family:'Share Tech Mono',monospace;font-size:9px;letter-spacing:.5em;margin-right:-.5em;color:#3a3732;
+  text-shadow:0 1px 0 rgba(255,255,255,.5)}
+
+/* パイロットランプ：黒い樹脂のベゼル → ローレット加工の金属リング → 琥珀色の段付きレンズ */
+.hw-pilot{position:relative;z-index:1;flex:none;width:38px;height:38px;margin-left:24px;border-radius:50%;
   background:
-    radial-gradient(circle at 8px 8px,#9a8061 0 1.4px,#191009 2.2px 3.4px,transparent 4px),
-    radial-gradient(circle at calc(100% - 8px) 8px,#9a8061 0 1.4px,#191009 2.2px 3.4px,transparent 4px),
-    radial-gradient(circle at 8px calc(100% - 8px),#9a8061 0 1.4px,#191009 2.2px 3.4px,transparent 4px),
-    radial-gradient(circle at calc(100% - 8px) calc(100% - 8px),#9a8061 0 1.4px,#191009 2.2px 3.4px,transparent 4px)}
-#powerBtn:hover{border-color:rgba(255,210,150,.75);filter:brightness(1.08);
+    radial-gradient(circle,transparent 0 12.5px,#f4f4f1 12.5px,#8b8a86 14px,#e6e5e1 15.2px,#6d6c68 16px,transparent 16.4px),
+    repeating-conic-gradient(#d8d7d3 0 4deg,#5f5e5a 4deg 8deg);
   box-shadow:
-    inset 0 1px 1px rgba(255,225,175,.24),
-    inset 0 -7px 12px rgba(0,0,0,.72),
-    0 14px 34px rgba(0,0,0,.58),
-    0 0 28px rgba(255,174,82,.16)}
-#powerBtn:focus-visible{outline:2px solid var(--hot);outline-offset:4px}
-.pb-face{position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.28em;
-  border:1px solid rgba(255,190,112,.46);border-radius:6px;transform:translateY(-2px);
+    0 0 0 3px #1c1b1a,
+    0 0 0 4px #3b3936,
+    0 3px 5px 3px rgba(0,0,0,.55)}
+.hw-lens{position:absolute;inset:7px;border-radius:50%;overflow:hidden;
   background:
-    radial-gradient(ellipse 90% 60% at 50% 0%,rgba(255,170,76,.24),transparent 62%),
-    linear-gradient(180deg,#3c1708 0%,#1c0b04 52%,#090302 100%);
+    repeating-radial-gradient(circle at 50% 46%,rgba(255,230,180,.16) 0 1px,rgba(60,20,0,.2) 1.5px 3px),
+    radial-gradient(circle at 42% 36%,#b8701f 0%,#7a3a0a 50%,#341402 100%);
+  box-shadow:inset 0 -2px 3px rgba(0,0,0,.5),inset 0 1px 2px rgba(255,220,160,.35)}
+/* 点灯した状態の光（重ねて透明度で点ける） */
+.hw-lens::before{content:'';position:absolute;inset:0;border-radius:50%;opacity:0;
+  background:
+    repeating-radial-gradient(circle at 50% 46%,rgba(255,255,255,.22) 0 1px,rgba(150,60,0,.18) 1.5px 3px),
+    radial-gradient(circle at 46% 42%,#fff7dc 0%,#ffd27a 22%,#ff9d24 55%,#c25a06 100%)}
+/* レンズ表面の映り込み */
+.hw-lens::after{content:'';position:absolute;left:4px;top:3px;width:9px;height:5px;border-radius:50%;
+  background:rgba(255,255,255,.75);filter:blur(.6px);transform:rotate(-25deg)}
+.hw-pilot.on{box-shadow:
+    0 0 0 3px #1c1b1a,
+    0 0 0 4px #3b3936,
+    0 3px 5px 3px rgba(0,0,0,.55),
+    0 0 18px 6px rgba(255,150,40,.45),
+    0 0 46px 14px rgba(255,130,30,.18)}
+.hw-pilot.on .hw-lens::before{animation:pilotOn .32s steps(1,end) forwards}
+@keyframes pilotOn{0%{opacity:.75}25%{opacity:.2}45%{opacity:.9}60%{opacity:.5}100%{opacity:1}}
+
+/* 陶器風のロッカースイッチ：クリーム色、釉薬の強い光沢。台座全体がボタン */
+.hw-switch{position:relative;display:block;padding:0;border:0;background:none;font:inherit;cursor:var(--cur-target);
+  border-radius:26px;-webkit-tap-highlight-color:transparent}
+.hw-switch:focus-visible{outline:2px solid var(--hot);outline-offset:6px}
+.hw-base{position:relative;display:block;width:124px;height:124px;border-radius:26px;
+  background:radial-gradient(130% 100% at 28% 12%,#fbf7ec 0%,#ece4d1 42%,#d3c6a8 78%,#b9aa86 100%);
   box-shadow:
-    0 5px 0 #030201,
-    inset 0 2px 2px rgba(255,218,160,.22),
-    inset 0 -10px 18px rgba(0,0,0,.76),
-    0 0 16px rgba(255,115,32,.12);
-  transition:transform .08s,box-shadow .08s,filter .18s}
-.pb-face::before{content:'';position:absolute;left:12%;right:12%;top:7px;height:1px;opacity:.55;
-  background:linear-gradient(90deg,transparent,rgba(255,225,170,.65),transparent)}
-.pb-title{font-family:'BIZ UDGothic',sans-serif;font-size:14.5px;letter-spacing:.12em;color:var(--bright);text-shadow:0 0 9px rgba(255,153,62,.28)}
-.pb-sub{font-size:9.5px;letter-spacing:.18em;color:rgba(255,210,150,.55)}
-.pb-light{position:absolute;top:7px;right:9px;z-index:3;width:8px;height:8px;border-radius:50%;background:#6b310a;
-  box-shadow:0 0 5px #ff8a2b,0 1px 1px rgba(0,0,0,.8);animation:bulb 2.4s ease-in-out infinite}
-#powerBtn:active .pb-face,#powerBtn.pressed .pb-face{transform:translateY(2px);filter:brightness(.92);
+    inset 0 2px 2px rgba(255,255,255,.95),
+    inset 3px 0 4px rgba(255,255,255,.45),
+    inset 0 -5px 7px rgba(118,96,58,.5),
+    inset -3px 0 6px rgba(118,96,58,.35),
+    0 2px 0 #9c8c69,
+    0 18px 28px rgba(0,0,0,.78),
+    0 5px 9px rgba(0,0,0,.55);
+  transition:filter .18s}
+/* 台座の縁に乗る釉薬のハイライト */
+.hw-base::before{content:'';position:absolute;left:16px;top:5px;width:76px;height:7px;border-radius:50%;
+  background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.95) 40%,rgba(255,255,255,0));filter:blur(1.2px)}
+.hw-switch:hover .hw-base{filter:brightness(1.05)}
+.hw-cover{position:absolute;inset:13px;border-radius:14px;
+  background:linear-gradient(158deg,#fdfaf2 0%,#efe8d7 46%,#dcd0b4 100%);
   box-shadow:
-    0 1px 0 #030201,
-    inset 0 1px 1px rgba(255,218,160,.12),
-    inset 0 8px 16px rgba(0,0,0,.82),
-    0 0 10px rgba(255,115,32,.08)}
-#powerBtn:active .pb-light,#powerBtn.pressed .pb-light{background:#df7520;box-shadow:0 0 13px #ff9e35,0 0 24px rgba(255,133,34,.34)}
-@keyframes bulb{50%{box-shadow:0 0 12px #ffaa44,0 1px 1px rgba(0,0,0,.8);background:#cc6a18}}
+    inset 0 1px 1px rgba(255,255,255,.9),
+    inset 0 -3px 5px rgba(140,116,74,.38),
+    0 3px 4px rgba(92,72,40,.5),
+    0 1px 1px rgba(92,72,40,.4)}
+.hw-cover::before{content:'';position:absolute;left:9px;top:7px;width:28px;height:44px;border-radius:50%;
+  background:radial-gradient(ellipse at 40% 30%,rgba(255,255,255,.85),rgba(255,255,255,0) 70%);filter:blur(2px);opacity:.75}
+/* マイナスねじ */
+.hw-screw{position:absolute;top:50%;width:11px;height:11px;margin-top:-5.5px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#ffffff 0,#d7dadc 25%,#878b90 66%,#44474b 100%);
+  box-shadow:0 1px 1px rgba(80,60,30,.55),0 0 0 1px rgba(120,100,70,.35)}
+.hw-screw::after{content:'';position:absolute;left:1.5px;right:1.5px;top:50%;height:1.6px;margin-top:-.8px;border-radius:1px;
+  background:#3a3c3f;box-shadow:0 .6px 0 rgba(255,255,255,.55)}
+.hw-screw.l{left:9px}.hw-screw.l::after{transform:rotate(18deg)}
+.hw-screw.r{right:9px}.hw-screw.r::after{transform:rotate(-34deg)}
+/* ロッカーの入る溝 */
+.hw-well{position:absolute;left:50%;top:50%;width:38px;height:62px;margin:-31px 0 0 -19px;border-radius:6px;perspective:140px;
+  background:linear-gradient(180deg,#2d261c,#4a3f2e);
+  box-shadow:inset 0 2px 4px rgba(0,0,0,.85),0 1px 0 rgba(255,255,255,.7)}
+/* ロッカー：切（上側が手前）→ 入（下側が手前） */
+.hw-rocker{position:absolute;inset:2px;border-radius:4px;transform:rotateX(-14deg);transform-origin:50% 50%;
+  background:linear-gradient(180deg,#fffdf7 0%,#f2ecdc 38%,#ddd3ba 100%);
+  box-shadow:
+    inset 0 1px 1px #ffffff,
+    inset 0 -4px 5px rgba(120,98,58,.38),
+    0 4px 4px rgba(0,0,0,.45);
+  transition:transform .09s cubic-bezier(.3,.1,.3,1.4),background .09s,box-shadow .09s}
+.hw-rocker::before{content:'';position:absolute;left:5px;top:4px;width:9px;height:22px;border-radius:50%;
+  background:rgba(255,255,255,.8);filter:blur(1.5px);transition:top .09s}
+.hw-switch.pressed .hw-rocker{transform:rotateX(14deg);
+  background:linear-gradient(180deg,#d6cbb0 0%,#ebe4d2 58%,#fcf9f1 100%);
+  box-shadow:
+    inset 0 -1px 1px #ffffff,
+    inset 0 4px 5px rgba(120,98,58,.38),
+    0 -3px 4px rgba(0,0,0,.4)}
+.hw-switch.pressed .hw-rocker::before{top:34px}
 .power-note{max-width:min(420px,84vw);font-size:12px;line-height:1.85;color:var(--dim);text-align:center}
 
 /* 点火時のランプのちらつき（温まりかけの電球）。起動の1回だけ */
@@ -595,6 +680,7 @@ h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,
   .deck{padding:7px 10px 9px;gap:6px}
   .reel-track{height:42px}
   .pw-spec{font-size:9px;letter-spacing:.06em;white-space:nowrap}
+  .pw-unit{zoom:.84}
   .note-ta{font-size:16px}
   .g-card{flex-direction:column;gap:.45em;padding:.5em .6em}
   .g-fig{width:108px}
@@ -602,5 +688,5 @@ h2{font-family:'Noto Serif JP',serif;font-weight:700;font-size:clamp(19px,2.3vw,
   .deck button{padding:.38em .72em;font-size:12px}
 }
 @media (prefers-reduced-motion:reduce){
-  .dig,.lamp-flash,.grain{animation:none}.stage{transition:opacity .3s}
+  .dig,.lamp-flash,.grain,.hw-pilot.on .hw-lens::before{animation:none}.hw-pilot.on .hw-lens::before{opacity:1}.stage{transition:opacity .3s}
 }

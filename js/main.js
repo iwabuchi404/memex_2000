@@ -1,7 +1,7 @@
 /* エントリポイント：起動演出・全体操作・初期状態 */
-import { $ } from './util.js';
+import { $, reduce } from './util.js';
 import { stage } from './dom.js';
-import { startFan, heavySwitchClick, toggleMute, unlockAudio } from './audio.js';
+import { startFan, heavySwitchClick, rockerSwitchSound, preloadSwitchSound, toggleMute, unlockAudio } from './audio.js';
 import { frames, curIdx, goToFrame, measureLayout, applyOpticalState, updateScrollFade, lampOn } from './reel.js';
 import { relayoutOpenDigs } from './dig.js';
 import { runBootLog } from './boot.js';
@@ -54,12 +54,22 @@ function beginBoot(){
   bootStarted = true;
   initGrain();
   measureLayout();
+  const fast = hasSeenGuide();
   $('powerBtn').classList.add('pressed');
+  rockerSwitchSound();
   startFan();
-  // 押し込みが見えるよう、わずかに遅れて自己診断へ切り替える
-  setTimeout(() => runBootLog({ fast: hasSeenGuide(), onDone: ignite }), 260);
+  // ロッカーが倒れきってからパイロットランプが点き、1拍おいて自己診断へ
+  const lampAt = reduce ? 0 : 140;
+  const beat = reduce ? 0 : (fast ? 450 : 750);
+  setTimeout(() => {
+    $('pilotLamp').classList.add('on');
+    $('pilotLamp').closest('.hw-plate').classList.add('lit');
+  }, lampAt);
+  setTimeout(() => runBootLog({ fast, onDone: ignite }), lampAt + beat);
 }
 $('powerBtn').addEventListener('click', beginBoot);
+$('powerBtn').addEventListener('pointerenter', preloadSwitchSound, { once: true });
+$('powerBtn').addEventListener('focus', preloadSwitchSound, { once: true });
 
 function ignite(){
   $('power').classList.add('hide');

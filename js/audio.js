@@ -183,6 +183,22 @@ export function startFan(){
   } catch (e) {}
 }
 
+/* スイッチ音の実音を先に読み込む（カーソルが乗った時点で。読み込み前に押された場合は合成音だけ鳴る） */
+export function preloadSwitchSound(){
+  loadSample('lightclunk');
+}
+
+/* 陶器のロッカースイッチを倒す軽い「カチッ」 */
+export function rockerSwitchSound(){
+  if (muted) return;
+  try {
+    const c = ac(), t = c.currentTime;
+    playSample('lightclunk', { volume: 0.22, rate: 1.35, offset: 0, duration: 0.16, highpass: 400, lowpass: 7000 });
+    mechClick(c, t, 3800, 2.4, 0.010, 0.16, 0, 0);
+    mechClick(c, t + 0.012, 2100, 2.0, 0.016, 0.10, 0, 0);
+  } catch (e) {}
+}
+
 /* 起動ランプ点灯の大きめな「カッチ！」機械リレー／トグルスイッチ音 */
 export function heavySwitchClick(){
   if (muted) return;

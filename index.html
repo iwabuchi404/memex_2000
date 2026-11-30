@@ -92,15 +92,28 @@
     <div class="pw-kind">光学式情報記録閲覧装置</div>
     <div class="pw-rule"></div>
     <p class="pw-copy">情報を辿る。<br>知識をつなぐ。</p>
-    <!-- 点灯ボタンと自己診断表示は同じ場所に入れ替わる -->
+    <!-- 起動スイッチ：ここだけ実物の操作盤のような質感。自己診断はスイッチの下に重ねて出す -->
     <div class="pw-slot">
-      <button type="button" id="powerBtn" aria-label="起動する">
-        <span class="pb-light" aria-hidden="true"></span>
-        <span class="pb-face">
-          <span class="pb-title">起動する</span>
-          <span class="pb-sub mono">POWER / LAMP</span>
-        </span>
-      </button>
+      <div class="pw-unit">
+        <!-- 金属プレート（ヘアライン・四隅リベット・彫り込み文字）とパイロットランプ -->
+        <div class="hw-plate" aria-hidden="true">
+          <i class="hw-rivet tl"></i><i class="hw-rivet tr"></i><i class="hw-rivet bl"></i><i class="hw-rivet br"></i>
+          <span class="hw-pilot" id="pilotLamp"><span class="hw-lens"></span></span>
+          <span class="hw-engrave">
+            <span class="hw-ja">起動する</span>
+            <span class="hw-en">POWER</span>
+          </span>
+        </div>
+        <!-- 陶器風のロッカースイッチ（台座ごとボタン） -->
+        <button type="button" id="powerBtn" class="hw-switch" aria-label="起動する">
+          <span class="hw-base">
+            <span class="hw-cover">
+              <i class="hw-screw l"></i><i class="hw-screw r"></i>
+              <span class="hw-well"><span class="hw-rocker"></span></span>
+            </span>
+          </span>
+        </button>
+      </div>
       <ol class="pw-log mono" id="powerLog" aria-live="polite"></ol>
     </div>
     <div class="pw-spec mono">MODEL MX-2000 · DIGUI SPLIT PROJECTION · LAMP 24V 150W</div>
